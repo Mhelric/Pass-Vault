@@ -387,8 +387,9 @@ export function SettingsView({
             <motion.a
               whileTap={{ scale: 0.96, y: 1 }}
               transition={SPRING_DETENT}
-              href="/Pass-Vault.apk"
-              download="Pass-Vault.apk"
+              href="https://github.com/Mhelric/password-manager/releases/download/android-latest/Pass-Vault.apk"
+              target="_blank"
+              rel="noopener noreferrer"
               className="tactile-key inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] shrink-0"
             >
               <Download className="w-3.5 h-3.5" />

@@ -6,22 +6,22 @@
 
 **Zero-Knowledge Password, PIN, Card & Secure Note Manager**
 
-Built with a Deep Obsidian (`#09090B`) & Electric Purple (`#8B5CF6`) design system across a **Native Android APK**, **Responsive Web App**, and **Manifest V3 Browser Extension**.
+Built with a Matte Carbon (`#101215`) & Machined Brass (`#D4A657`) design system across a **Native Android APK**, **Responsive Web App**, and **Manifest V3 Browser Extension**.
 
 <p>
-  <a href="https://pass-vault-mhel.vercel.app/Pass-Vault.apk">
-    <img src="https://img.shields.io/badge/Download_Android_APK-v1.0.21-8B5CF6?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
+  <a href="https://github.com/Mhelric/password-manager/releases/download/android-latest/Pass-Vault.apk">
+    <img src="https://img.shields.io/badge/Download_Android_APK-v1.0.22-D4A657?style=for-the-badge&logo=android&logoColor=101215" alt="Download Android APK" />
   </a>
   <a href="https://pass-vault-mhel.vercel.app">
-    <img src="https://img.shields.io/badge/Open_Web_App-pass--vault--mhel.vercel.app-18181B?style=for-the-badge&logo=vercel&logoColor=C084FC" alt="Open Web App" />
+    <img src="https://img.shields.io/badge/Open_Web_App-pass--vault--mhel.vercel.app-18181B?style=for-the-badge&logo=vercel&logoColor=D4A657" alt="Open Web App" />
   </a>
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/KDF-Argon2id_%2F_PBKDF2-7C3AED?style=flat-square" alt="Argon2id" />
-  <img src="https://img.shields.io/badge/Cipher-AES--256--GCM-8B5CF6?style=flat-square" alt="AES-256-GCM" />
-  <img src="https://img.shields.io/badge/Android-BiometricPrompt_%2B_Keystore-A855F7?style=flat-square" alt="Android Biometrics" />
-  <img src="https://img.shields.io/badge/Storage-IndexedDB_%2B_Supabase-1A1A24?style=flat-square&labelColor=09090B" alt="IndexedDB + Supabase" />
+  <img src="https://img.shields.io/badge/KDF-Argon2id_%2F_PBKDF2-8F6D32?style=flat-square" alt="Argon2id" />
+  <img src="https://img.shields.io/badge/Cipher-AES--256--GCM-B58A42?style=flat-square" alt="AES-256-GCM" />
+  <img src="https://img.shields.io/badge/Android-BiometricPrompt_%2B_Keystore-D4A657?style=flat-square&logoColor=101215" alt="Android Biometrics" />
+  <img src="https://img.shields.io/badge/Storage-IndexedDB_%2B_Supabase-1A1D22?style=flat-square&labelColor=101215" alt="IndexedDB + Supabase" />
 </p>
 
 [Features](#-features--capabilities) • [Architecture](#-architecture) • [Quick Start](#-quick-start) • [Release Notes](#-release-notes) • [Blueprint](./BLUEPRINT.md)
@@ -104,13 +104,18 @@ npm run build
 
 ## 📋 Release Notes
 
-### 🟣 Latest — `v1.0.21`
+### Latest — `v1.0.22`
+- Redesigned UI with a matte carbon & machined brass OKLCH palette, subtle grain texture, and `IBM Plex Sans` / `IBM Plex Mono` typography.
+- Added damped spring physics, shared-element sliding indicators, tactile rocker switches, custom sliders, and a drag-to-dismiss mobile inspector sheet.
+- Pointed the README and Settings APK download links directly to the latest signed `android-latest` GitHub Release.
+
+<details>
+<summary><strong>Previous Releases (v1.0.1 – v1.0.21)</strong></summary>
+
+#### `v1.0.21`
 - Moved the **Fingerprint** unlock button beside `0` in the PIN keypad's bottom row.
 - Android app now auto-opens the native biometric prompt on launch when fingerprint unlock is enabled.
 - PIN lock screen is no longer scrollable.
-
-<details>
-<summary><strong>Previous Releases (v1.0.1 – v1.0.20)</strong></summary>
 
 #### `v1.0.20`
 - Replaced all app, browser tab, Android launcher, extension, and Open Graph logos with the new glowing neon padlock-shield SVG emblem (`<VaultLogo />`).

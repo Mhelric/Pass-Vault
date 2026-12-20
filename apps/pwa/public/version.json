@@ -1,5 +1,5 @@
 {
-  "version": "1.0.21",
+  "version": "1.0.22",
   "apkUrl": "https://github.com/Mhelric/password-manager/releases/download/android-latest/Pass-Vault.apk",
-  "notes": "Fingerprint button moved beside 0, auto biometric prompt on app open, and a non-scrollable PIN screen."
+  "notes": "Redesigned matte carbon & machined brass UI with IBM Plex typography, spring physics, tactile controls, drag-to-dismiss sheets, and smooth transitions."
 }
