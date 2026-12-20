@@ -13,6 +13,9 @@ export interface VaultBackgroundProps {
   activeIndex: number;
 }
 
+/**
+ * Restrained matte carbon backdrop with subtle desaturated ambient imagery.
+ */
 export function VaultBackground({ activeIndex }: VaultBackgroundProps) {
   return (
     <>
@@ -22,14 +25,18 @@ export function VaultBackground({ activeIndex }: VaultBackgroundProps) {
           src={src}
           alt=""
           aria-hidden="true"
-          className={`pointer-events-none fixed inset-0 h-full w-full object-cover scale-105 transition-opacity duration-700 ${
-            idx === activeIndex ? 'opacity-75' : 'opacity-0'
+          className={`pointer-events-none fixed inset-0 h-full w-full object-cover scale-105 grayscale-[45%] contrast-[0.92] transition-opacity duration-1000 ${
+            idx === activeIndex ? 'opacity-25' : 'opacity-0'
           }`}
         />
       ))}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-gradient-to-b from-[#09090b]/45 via-[#120d1f]/35 to-[#09090b]/60"
+        className="pointer-events-none fixed inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 80% 65% at 50% 42%, oklch(0.16 0.008 245 / 0.52), oklch(0.11 0.005 245 / 0.92))',
+        }}
       />
     </>
   );

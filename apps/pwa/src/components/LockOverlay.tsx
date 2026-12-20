@@ -1,7 +1,14 @@
 import { Capacitor } from '@capacitor/core';
 import { MAX_PIN_ATTEMPTS } from '@vault/core';
-import { PinKeypad, SecretInput, VaultLogo } from '@vault/ui';
+import {
+  PinKeypad,
+  SecretInput,
+  SPRING_DETENT,
+  SPRING_GENTLE,
+  VaultLogo,
+} from '@vault/ui';
 import { KeyRound, ShieldAlert } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEMO_BIO_SECRET_STORAGE_KEY } from '../demoSeed.js';
 import { authenticateNativeBiometric } from '../nativeBiometric.js';
@@ -53,9 +60,9 @@ export function LockOverlay({ aliasLabel, bgGifIndex }: LockOverlayProps) {
     try {
       const result = await unlockWithPin(pin);
       if (result.status === 'invalid_pin') {
-        setLocalError(`Incorrect PIN • ${result.attemptsRemaining} of ${MAX_PIN_ATTEMPTS} tries left`);
+        setLocalError(`Incorrect PIN — ${result.attemptsRemaining} of ${MAX_PIN_ATTEMPTS} tries left`);
       } else if (result.status === 'wiped') {
-        setLocalError('5 failed PIN attempts reached. Local unlock keys wiped — enter Master Password.');
+        setLocalError('5 failed attempts reached. Enter your Master Password to restore access.');
         setUseMasterFallback(true);
       }
     } finally {
@@ -82,7 +89,7 @@ export function LockOverlay({ aliasLabel, bgGifIndex }: LockOverlayProps) {
 
     const demoSecretB64 = sessionStorage.getItem(DEMO_BIO_SECRET_STORAGE_KEY);
     if (!demoSecretB64) {
-      setLocalError('Biometric secret unavailable in this browser session; enter your PIN or Master Password.');
+      setLocalError('Biometrics unavailable in this session. Enter your PIN or Master Password.');
       return;
     }
 
@@ -134,120 +141,151 @@ export function LockOverlay({ aliasLabel, bgGifIndex }: LockOverlayProps) {
   };
 
   return (
-    <div
-      className={`vault-fade-in fixed inset-0 z-50 flex flex-col bg-[var(--bg-primary)] px-6 overflow-x-hidden ${
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className={`fixed inset-0 z-50 flex flex-col bg-[var(--bg-primary)] px-6 overflow-x-hidden ${
         showMasterForm ? 'justify-center py-8 overflow-y-auto' : 'justify-between pt-14 pb-6 overflow-hidden'
       }`}
     >
       <VaultBackground activeIndex={activeBgIndex} />
 
       {/* Vault Status Emblem */}
-      <div className={`relative z-10 flex flex-col items-center text-center ${showMasterForm ? 'mb-6' : 'mt-2 mb-4'}`}>
-        <div
-          className={`w-16 h-16 rounded-2xl bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 flex items-center justify-center shadow-[0_0_36px_rgba(139,92,246,0.3)] backdrop-blur-sm mb-4 transition-all ${
-            isBusy ? 'vault-shield-pulse' : ''
-          }`}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={SPRING_GENTLE}
+        className={`relative z-10 flex flex-col items-center text-center ${
+          showMasterForm ? 'mb-6' : 'mt-2 mb-4'
+        }`}
+      >
+        <motion.div
+          animate={{ scale: isBusy ? [1, 0.96, 1] : 1 }}
+          transition={isBusy ? { repeat: Infinity, duration: 1.4, ease: 'easeInOut' } : SPRING_DETENT}
+          className="tactile-panel w-14 h-14 rounded-xl flex items-center justify-center mb-4"
         >
           {lockState === 'master_password_required' ? (
-            <ShieldAlert className="w-8 h-8 text-amber-300" />
+            <ShieldAlert className="w-7 h-7 text-[var(--status-warning)]" />
           ) : (
-            <VaultLogo className="w-9 h-9" />
+            <VaultLogo className="w-8 h-8" />
           )}
-        </div>
+        </motion.div>
 
-        <h1 className="text-xl font-bold text-[var(--text-primary)]">Vault Locked</h1>
+        <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+          Vault locked
+        </h1>
         <p className="text-xs text-[var(--text-muted)] mt-1">
-          {aliasLabel ?? 'Personal Zero-Knowledge Vault'}
+          {aliasLabel ?? 'Local vault'}
         </p>
 
-        {isBusy && (
-          <div className="vault-fade-in mt-3 w-full max-w-[220px] space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-tint)] border border-[var(--accent-primary)]/35 text-[11px] font-medium text-[var(--accent-soft)]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-soft)] animate-ping" />
-              <span>Deriving keys &amp; decrypting vault…</span>
-            </div>
-            <div className="h-1 w-full rounded-full vault-shimmer-bar" />
-          </div>
-        )}
-      </div>
-
-      {/* Thumb-zone PIN Pad or Master Password Gate */}
-      <div
-        key={showMasterForm ? 'master' : 'pin'}
-        className={`vault-scale-in relative z-10 w-full max-w-sm mx-auto ${showMasterForm ? 'mb-4' : 'mb-2'}`}
-      >
-        {!showMasterForm ? (
-          <div className="space-y-4">
-            <PinKeypad
-              onComplete={handlePinComplete}
-              onBiometric={
-                Capacitor.isNativePlatform() && hasBiometricsConfigured
-                  ? handleBiometricTrigger
-                  : undefined
-              }
-              biometricAvailable={Capacitor.isNativePlatform() && hasBiometricsConfigured}
-              isSubmitting={isBusy}
-              error={
-                localError ??
-                (failedPinAttempts > 0
-                  ? `${MAX_PIN_ATTEMPTS - failedPinAttempts} of ${MAX_PIN_ATTEMPTS} PIN attempts remaining`
-                  : lastError)
-              }
-            />
-
-            <div className="text-center">
-              <button
-                type="button"
-                onClick={() => setUseMasterFallback(true)}
-                className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--accent-soft)] transition-colors"
-              >
-                Unlock with Master Password instead
-              </button>
-            </div>
-          </div>
-        ) : (
-          <form
-            onSubmit={(e) => void handleMasterSubmit(e)}
-            className="rounded-2xl bg-[#12121a]/55 backdrop-blur-xl border border-white/15 p-5 shadow-[0_16px_48px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)] space-y-4"
-          >
-            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-              <KeyRound className="w-4 h-4 text-[var(--accent-soft)]" />
-              <span>Enter Master Password</span>
-            </div>
-
-            {(localError || lastError) && (
-              <p className="text-xs text-[var(--status-danger)]">{localError ?? lastError}</p>
-            )}
-
-            <SecretInput
-              required
-              autoFocus
-              value={masterPassword}
-              onChange={(e) => setMasterPassword(e.target.value)}
-              placeholder="Master Password"
-              revealLabel="Show master password"
-              hideLabel="Hide master password"
-            />
-
-            <button
-              type="submit"
-              disabled={isBusy}
-              className="w-full py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-sm font-semibold text-white shadow-[0_0_20px_rgba(139,92,246,0.35)] disabled:opacity-60"
+        <AnimatePresence>
+          {isBusy && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={SPRING_DETENT}
+              className="mt-3 w-full max-w-[200px] space-y-1.5"
             >
-              {isBusy ? 'Deriving Key (Argon2id)…' : 'Decrypt Vault'}
-            </button>
+              <p className="text-[11px] font-medium text-[var(--accent-soft)]">Decrypting…</p>
+              <div className="h-[3px] w-full rounded-full vault-shimmer-bar" />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
 
-            {hasPinConfigured && lockState === 'locked' && (
-              <button
-                type="button"
-                onClick={() => setUseMasterFallback(false)}
-                className="w-full text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+      {/* PIN Pad or Master Password Gate */}
+      <div className={`relative z-10 w-full max-w-sm mx-auto ${showMasterForm ? 'mb-4' : 'mb-2'}`}>
+        <AnimatePresence mode="wait" initial={false}>
+          {!showMasterForm ? (
+            <motion.div
+              key="pin"
+              initial={{ opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={SPRING_DETENT}
+              className="space-y-4"
+            >
+              <PinKeypad
+                onComplete={handlePinComplete}
+                onBiometric={
+                  Capacitor.isNativePlatform() && hasBiometricsConfigured
+                    ? handleBiometricTrigger
+                    : undefined
+                }
+                biometricAvailable={Capacitor.isNativePlatform() && hasBiometricsConfigured}
+                isSubmitting={isBusy}
+                error={
+                  localError ??
+                  (failedPinAttempts > 0
+                    ? `${MAX_PIN_ATTEMPTS - failedPinAttempts} of ${MAX_PIN_ATTEMPTS} tries remaining`
+                    : lastError)
+                }
+              />
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => setUseMasterFallback(true)}
+                  className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Use Master Password
+                </button>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.form
+              key="master"
+              initial={{ opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={SPRING_DETENT}
+              onSubmit={(e) => void handleMasterSubmit(e)}
+              className="tactile-panel rounded-xl p-5 space-y-4 bg-[var(--bg-elevated)]/90 backdrop-blur-xl"
+            >
+              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+                <KeyRound className="w-4 h-4 text-[var(--accent-soft)]" />
+                <span>Master Password</span>
+              </div>
+
+              {(localError || lastError) && (
+                <p className="text-xs text-[var(--status-danger)]">{localError ?? lastError}</p>
+              )}
+
+              <SecretInput
+                required
+                autoFocus
+                value={masterPassword}
+                onChange={(e) => setMasterPassword(e.target.value)}
+                placeholder="Enter Master Password"
+                revealLabel="Show master password"
+                hideLabel="Hide master password"
+              />
+
+              <motion.button
+                type="submit"
+                disabled={isBusy}
+                whileTap={{ scale: 0.975, y: 1 }}
+                transition={SPRING_DETENT}
+                className="tactile-primary w-full py-2.5 rounded-lg text-sm cursor-pointer disabled:opacity-55"
               >
-                Back to 6-digit PIN keypad
-              </button>
-            )}
-          </form>
-        )}
+                {isBusy ? 'Decrypting…' : 'Unlock vault'}
+              </motion.button>
+
+              {hasPinConfigured && lockState === 'locked' && (
+                <button
+                  type="button"
+                  onClick={() => setUseMasterFallback(false)}
+                  className="w-full text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Back to PIN keypad
+                </button>
+              )}
+            </motion.form>
+          )}
+        </AnimatePresence>
       </div>
 
       <div className="relative z-10 text-center">
@@ -257,11 +295,11 @@ export function LockOverlay({ aliasLabel, bgGifIndex }: LockOverlayProps) {
             saveUiPreferences({ lastUserId: null, aliasLabel: null, isDemoMode: false });
             void signOut();
           }}
-          className="text-xs text-[var(--text-muted)] hover:text-red-300 transition-colors"
+          className="text-xs text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
         >
-          Switch Account / Sign Out
+          Switch account
         </button>
       </div>
-    </div>
+    </motion.div>
   );
 }

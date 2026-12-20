@@ -218,7 +218,7 @@ export function PopupApp() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2 rounded-lg bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white disabled:opacity-60"
+              className="tactile-primary w-full py-2 rounded-lg text-xs cursor-pointer disabled:opacity-60"
             >
               {busy ? 'Syncing Cloud Vault…' : 'Sign In / Sync Cloud Vault'}
             </button>
@@ -266,7 +266,7 @@ export function PopupApp() {
             onClick={() => setView(view === 'vault' ? 'generator' : 'vault')}
             className={`px-2 py-1 rounded-lg text-[11px] font-medium border ${
               view === 'generator'
-                ? 'bg-[var(--accent-primary)] text-white border-[var(--accent-primary)]'
+                ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)] border-[var(--accent-border)]'
                 : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)]'
             }`}
           >
@@ -299,7 +299,7 @@ export function PopupApp() {
                 }}
                 className={`py-2 rounded-xl text-xs font-semibold capitalize border ${
                   genMode === mode
-                    ? 'bg-[var(--accent-primary)] text-white border-[var(--accent-primary)]'
+                    ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)] border-[var(--accent-border)]'
                     : 'bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-subtle)]'
                 }`}
               >
@@ -348,9 +348,9 @@ export function PopupApp() {
           <div className="flex-1 overflow-y-auto p-3 space-y-4">
             {!search && matchedLogins.length > 0 && (
               <div className="space-y-2">
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-soft)]">
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent-soft)]">
                   <Globe className="w-3 h-3" />
-                  <span>Suggested for active tab</span>
+                  <span>Suggested for this site</span>
                 </div>
                 {matchedLogins.map((login) => (
                   <div
@@ -367,7 +367,7 @@ export function PopupApp() {
                       <button
                         type="button"
                         onClick={() => void handleAutofill(login)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--accent-primary)] text-white text-[11px] font-semibold"
+                        className="tactile-primary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] cursor-pointer"
                       >
                         <ArrowDownToLine className="w-3 h-3" />
                         Fill
@@ -385,8 +385,8 @@ export function PopupApp() {
             )}
 
             <div className="space-y-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                {search ? 'Search Results' : 'All Vault Items'}
+              <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                {search ? 'Results' : 'All items'}
               </div>
               {otherItems.map((item) => {
                 const secret =

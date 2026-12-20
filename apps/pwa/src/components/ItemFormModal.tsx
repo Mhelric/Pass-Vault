@@ -8,7 +8,15 @@ import type {
   VaultCategory,
 } from '@vault/core';
 import { generatePassword, generatePin } from '@vault/crypto';
+import {
+  SPRING_DETENT,
+  SPRING_INDICATOR,
+  SPRING_SHEET,
+  TactileSwitch,
+  triggerHaptic,
+} from '@vault/ui';
 import { Wand2, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 
 export interface ItemFormModalProps {
@@ -27,6 +35,10 @@ const PIN_TYPE_OPTIONS: Array<{ value: PinType; label: string }> = [
   { value: 'gov_work_id', label: 'Gov / Work ID' },
   { value: 'other', label: 'Other' },
 ];
+
+const inputClass =
+  'tactile-well w-full rounded-lg px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none';
+const monoInputClass = `${inputClass} font-mono-secret`;
 
 export function ItemFormModal({
   initialItem,
@@ -231,39 +243,71 @@ export function ItemFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm p-0 md:p-4">
-      <div className="w-full md:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl md:rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-4 bg-[var(--bg-elevated)]/95 backdrop-blur border-b border-[var(--border-subtle)]">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">
-            {isEdit ? 'Edit Vault Item' : 'New Vault Item'}
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.16 }}
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[oklch(0_0_0/0.68)] backdrop-blur-sm p-0 md:p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEdit ? 'Edit vault item' : 'New vault item'}
+        initial={{ opacity: 0, y: 26, scale: 0.975 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 20, scale: 0.975 }}
+        transition={SPRING_SHEET}
+        onClick={(e) => e.stopPropagation()}
+        className="tactile-panel w-full md:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-xl"
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-3.5 bg-[var(--bg-elevated)]/95 backdrop-blur border-b border-[var(--border-subtle)]">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            {isEdit ? 'Edit item' : 'New item'}
           </h2>
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.88 }}
             onClick={onClose}
-            className="p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer"
             aria-label="Close modal"
           >
-            <X className="w-5 h-5" />
-          </button>
+            <X className="w-4 h-4" />
+          </motion.button>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4">
           {!isEdit && (
-            <div className="grid grid-cols-4 gap-2">
-              {(['login', 'pin', 'card', 'note'] as const).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategory(cat)}
-                  className={`py-2 rounded-xl text-xs font-semibold capitalize border transition-all ${
-                    category === cat
-                      ? 'bg-[var(--accent-primary)] text-white border-[var(--accent-primary)] shadow-[0_0_16px_rgba(139,92,246,0.35)]'
-                      : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+            <div className="tactile-well grid grid-cols-4 gap-1 p-1 rounded-xl">
+              {(['login', 'pin', 'card', 'note'] as const).map((cat) => {
+                const active = category === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(6);
+                      setCategory(cat);
+                    }}
+                    className={`relative py-1.5 rounded-lg text-xs font-medium capitalize cursor-pointer ${
+                      active
+                        ? 'text-[var(--accent-ink)] font-semibold'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="form-cat-thumb"
+                        transition={SPRING_INDICATOR}
+                        className="absolute inset-0 rounded-lg bg-[var(--accent-primary)]"
+                        style={{ boxShadow: 'var(--shadow-accent-keycap)' }}
+                      />
+                    )}
+                    <span className="relative z-10">{cat}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -284,351 +328,370 @@ export function ItemFormModal({
                       ? 'e.g. Google 2FA Backup Codes'
                       : 'e.g. Google Account'
               }
-              className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+              className={inputClass}
             />
           </div>
 
-          {category === 'login' && (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                    Email
-                  </label>
-                  <input
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you+vault@gmail.com"
-                    className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                    Username
-                  </label>
-                  <input
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="username"
-                    className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                    ID (optional)
-                  </label>
-                  <input
-                    value={accountId}
-                    onChange={(e) => setAccountId(e.target.value)}
-                    placeholder="Account ID, Member ID, etc."
-                    className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                    PIN (optional)
-                  </label>
-                  <input
-                    value={loginPin}
-                    onChange={(e) => setLoginPin(e.target.value)}
-                    placeholder="e.g. 0482"
-                    className="w-full font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-medium text-[var(--text-muted)]">
-                    Password *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setPassword(generatePassword({ length: 20 }))}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-soft)] hover:text-white"
-                  >
-                    <Wand2 className="w-3.5 h-3.5" />
-                    Generate strong
-                  </button>
-                </div>
-                <input
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter or generate password"
-                  className="w-full font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                  Website URLs (comma-separated)
-                </label>
-                <input
-                  value={urlsText}
-                  onChange={(e) => setUrlsText(e.target.value)}
-                  placeholder="https://github.com"
-                  className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                />
-              </div>
-            </>
-          )}
-
-          {category === 'pin' && (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-medium text-[var(--text-muted)]">
-                      PIN
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setPinCode(generatePin({ length: 6 }))}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-soft)] hover:text-white"
-                    >
-                      <Wand2 className="w-3.5 h-3.5" />
-                      Random 6-digit
-                    </button>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={category}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={SPRING_DETENT}
+              className="space-y-4"
+            >
+              {category === 'login' && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                        Email
+                      </label>
+                      <input
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you+vault@gmail.com"
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                        Username
+                      </label>
+                      <input
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        placeholder="username"
+                        className={inputClass}
+                      />
+                    </div>
                   </div>
-                  <input
-                    required={pinType !== 'sim_puk' && !passcode.trim()}
-                    value={pinCode}
-                    onChange={(e) => setPinCode(e.target.value)}
-                    placeholder="e.g. 0482"
-                    className="w-full font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-medium text-[var(--text-muted)]">
-                      Passcode
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setPasscode(generatePin({ length: 6 }))}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-soft)] hover:text-white"
-                    >
-                      <Wand2 className="w-3.5 h-3.5" />
-                      Random
-                    </button>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                        ID (optional)
+                      </label>
+                      <input
+                        value={accountId}
+                        onChange={(e) => setAccountId(e.target.value)}
+                        placeholder="Account or Member ID"
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                        PIN (optional)
+                      </label>
+                      <input
+                        value={loginPin}
+                        onChange={(e) => setLoginPin(e.target.value)}
+                        placeholder="0482"
+                        className={monoInputClass}
+                      />
+                    </div>
                   </div>
-                  <input
-                    required={pinType !== 'sim_puk' && !pinCode.trim()}
-                    value={passcode}
-                    onChange={(e) => setPasscode(e.target.value)}
-                    placeholder="e.g. 849201"
-                    className="w-full font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-              </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                  PIN Category
-                </label>
-                <select
-                  value={pinType}
-                  onChange={(e) => setPinType(e.target.value as PinType)}
-                  className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                >
-                  {PIN_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-medium text-[var(--text-muted)]">
+                        Password *
+                      </label>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        onClick={() => {
+                          triggerHaptic(6);
+                          setPassword(generatePassword({ length: 20 }));
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-soft)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <Wand2 className="w-3.5 h-3.5" />
+                        Generate
+                      </motion.button>
+                    </div>
+                    <input
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter or generate password"
+                      className={monoInputClass}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                  Associated Account / Device
-                </label>
-                <input
-                  value={associatedAccount}
-                  onChange={(e) => setAssociatedAccount(e.target.value)}
-                  placeholder="e.g. BDO Savings, Primary iPhone"
-                  className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                />
-              </div>
-            </>
-          )}
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                      Websites (comma-separated)
+                    </label>
+                    <input
+                      value={urlsText}
+                      onChange={(e) => setUrlsText(e.target.value)}
+                      placeholder="https://github.com"
+                      className={inputClass}
+                    />
+                  </div>
+                </>
+              )}
 
-          {category === 'card' && (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                    Cardholder Name *
-                  </label>
-                  <input
-                    required
-                    value={cardholderName}
-                    onChange={(e) => setCardholderName(e.target.value)}
-                    placeholder="FULL NAME"
-                    className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                    Card Brand
-                  </label>
-                  <input
-                    value={brand}
-                    onChange={(e) => setBrand(e.target.value)}
-                    placeholder="Visa / Mastercard"
-                    className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-              </div>
+              {category === 'pin' && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-medium text-[var(--text-muted)]">PIN</label>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.94 }}
+                          onClick={() => setPinCode(generatePin({ length: 6 }))}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-soft)] hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Wand2 className="w-3.5 h-3.5" />
+                          Random
+                        </motion.button>
+                      </div>
+                      <input
+                        required={pinType !== 'sim_puk' && !passcode.trim()}
+                        value={pinCode}
+                        onChange={(e) => setPinCode(e.target.value)}
+                        placeholder="0482"
+                        className={monoInputClass}
+                      />
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-medium text-[var(--text-muted)]">
+                          Passcode
+                        </label>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.94 }}
+                          onClick={() => setPasscode(generatePin({ length: 6 }))}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-soft)] hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Wand2 className="w-3.5 h-3.5" />
+                          Random
+                        </motion.button>
+                      </div>
+                      <input
+                        required={pinType !== 'sim_puk' && !pinCode.trim()}
+                        value={passcode}
+                        onChange={(e) => setPasscode(e.target.value)}
+                        placeholder="849201"
+                        className={monoInputClass}
+                      />
+                    </div>
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                  Card Number *
-                </label>
-                <input
-                  required
-                  value={cardNumber}
-                  onChange={(e) => setCardNumber(e.target.value)}
-                  placeholder="4532 8910 4421 7782"
-                  className="w-full font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                      Category
+                    </label>
+                    <select
+                      value={pinType}
+                      onChange={(e) => setPinType(e.target.value as PinType)}
+                      className={inputClass}
+                    >
+                      {PIN_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <div className="grid grid-cols-4 gap-2.5">
-                <div>
-                  <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                    Month *
-                  </label>
-                  <input
-                    required
-                    value={expiryMonth}
-                    onChange={(e) => setExpiryMonth(e.target.value)}
-                    placeholder="08"
-                    className="w-full font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                    Year *
-                  </label>
-                  <input
-                    required
-                    value={expiryYear}
-                    onChange={(e) => setExpiryYear(e.target.value)}
-                    placeholder="2029"
-                    className="w-full font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                    CVV *
-                  </label>
-                  <input
-                    required
-                    value={cvv}
-                    onChange={(e) => setCvv(e.target.value)}
-                    placeholder="842"
-                    className="w-full font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                    Card PIN
-                  </label>
-                  <input
-                    value={cardPin}
-                    onChange={(e) => setCardPin(e.target.value)}
-                    placeholder="9041"
-                    className="w-full font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-              </div>
-            </>
-          )}
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                      Account / Device
+                    </label>
+                    <input
+                      value={associatedAccount}
+                      onChange={(e) => setAssociatedAccount(e.target.value)}
+                      placeholder="BDO Savings, Primary Phone"
+                      className={inputClass}
+                    />
+                  </div>
+                </>
+              )}
 
-          {category === 'note' && (
-            <>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                  ID (optional)
-                </label>
-                <input
-                  value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
-                  placeholder="Account ID or Reference ID"
-                  className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                />
-              </div>
+              {category === 'card' && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                        Cardholder *
+                      </label>
+                      <input
+                        required
+                        value={cardholderName}
+                        onChange={(e) => setCardholderName(e.target.value)}
+                        placeholder="Full name"
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                        Brand
+                      </label>
+                      <input
+                        value={brand}
+                        onChange={(e) => setBrand(e.target.value)}
+                        placeholder="Visa / Mastercard"
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-                  Recovery Codes (optional, one per line)
-                </label>
-                <textarea
-                  rows={3}
-                  value={recoveryText}
-                  onChange={(e) => setRecoveryText(e.target.value)}
-                  placeholder={'8492 1938\n3301 7721'}
-                  className="w-full font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                />
-              </div>
-            </>
-          )}
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                      Card number *
+                    </label>
+                    <input
+                      required
+                      value={cardNumber}
+                      onChange={(e) => setCardNumber(e.target.value)}
+                      placeholder="4532 8910 4421 7782"
+                      className={monoInputClass}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                        Month *
+                      </label>
+                      <input
+                        required
+                        value={expiryMonth}
+                        onChange={(e) => setExpiryMonth(e.target.value)}
+                        placeholder="08"
+                        className={monoInputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                        Year *
+                      </label>
+                      <input
+                        required
+                        value={expiryYear}
+                        onChange={(e) => setExpiryYear(e.target.value)}
+                        placeholder="2029"
+                        className={monoInputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                        CVV *
+                      </label>
+                      <input
+                        required
+                        value={cvv}
+                        onChange={(e) => setCvv(e.target.value)}
+                        placeholder="842"
+                        className={monoInputClass}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                        PIN
+                      </label>
+                      <input
+                        value={cardPin}
+                        onChange={(e) => setCardPin(e.target.value)}
+                        placeholder="9041"
+                        className={monoInputClass}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {category === 'note' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                      ID (optional)
+                    </label>
+                    <input
+                      value={accountId}
+                      onChange={(e) => setAccountId(e.target.value)}
+                      placeholder="Reference ID"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
+                      Recovery codes (one per line)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={recoveryText}
+                      onChange={(e) => setRecoveryText(e.target.value)}
+                      placeholder={'8492 1938\n3301 7721'}
+                      className={monoInputClass}
+                    />
+                  </div>
+                </>
+              )}
+            </motion.div>
+          </AnimatePresence>
 
           <div>
             <label className="block text-xs font-medium text-[var(--text-muted)] mb-1.5">
-              {category === 'note' ? 'Note Content' : 'Notes'}
+              {category === 'note' ? 'Content' : 'Notes'}
             </label>
             <textarea
               rows={category === 'note' ? 4 : 2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Encrypted private notes..."
-              className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+              placeholder="Private notes…"
+              className={inputClass}
             />
           </div>
 
           <div className="flex items-center justify-between gap-3 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
-              <input
-                type="checkbox"
+            <div
+              onClick={() => setIsFavorite((v) => !v)}
+              className="inline-flex items-center gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer"
+            >
+              <TactileSwitch
                 checked={isFavorite}
-                onChange={(e) => setIsFavorite(e.target.checked)}
-                className="rounded accent-violet-500"
+                onChange={setIsFavorite}
+                ariaLabel="Pin to favorites"
               />
-              Pin to Favorites
-            </label>
+              <span>Favorite</span>
+            </div>
 
             <input
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
-              placeholder="Tags: bank, work..."
-              className="flex-1 max-w-[200px] rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+              placeholder="Tags: bank, work…"
+              className="tactile-well flex-1 max-w-[200px] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border-subtle)]">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border-subtle)]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
+              className="px-4 py-2 rounded-lg text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer"
             >
               Cancel
             </button>
-            <button
+            <motion.button
               type="submit"
               disabled={isSaving}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white shadow-[0_0_20px_rgba(139,92,246,0.35)] transition-all disabled:opacity-60"
+              whileTap={{ scale: 0.96, y: 1 }}
+              transition={SPRING_DETENT}
+              className="tactile-primary px-5 py-2 rounded-lg text-xs cursor-pointer disabled:opacity-55"
             >
-              {isSaving ? 'Encrypting…' : isEdit ? 'Save Changes' : 'Encrypt & Save'}
-            </button>
+              {isSaving ? 'Encrypting…' : isEdit ? 'Save changes' : 'Save item'}
+            </motion.button>
           </div>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

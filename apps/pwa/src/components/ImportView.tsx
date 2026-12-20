@@ -6,16 +6,16 @@ import {
   type ParsedImportCandidate,
   type VaultCategory,
 } from '@vault/core';
-import { CategoryBadge } from '@vault/ui';
+import { CategoryBadge, SPRING_DETENT, SPRING_SNAPPY, triggerHaptic } from '@vault/ui';
 import {
   CheckSquare,
   FileUp,
   Merge,
-  Sparkles,
   Square,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useRef, useState } from 'react';
 
 export interface ImportViewProps {
@@ -67,7 +67,7 @@ export function ImportView({ onImportItems }: ImportViewProps) {
       for (const c of next) copy.add(c.candidateId);
       return copy;
     });
-    setStatusMessage(`Parsed ${next.length} candidate item(s) locally from ${sourceNote}.`);
+    setStatusMessage(`Parsed ${next.length} item(s) locally from ${sourceNote}.`);
   };
 
   const handleFiles = async (files: FileList | null) => {
@@ -98,17 +98,22 @@ export function ImportView({ onImportItems }: ImportViewProps) {
   };
 
   const handleLoadSample = () => {
+    triggerHaptic(6);
     const parsed = parseRawTextToCandidates(SAMPLE_MESSY_NOTES, 'old-passwords-2024.txt');
     appendCandidates(parsed, 'old-passwords-2024.txt');
   };
 
-  const updateCandidateItem = (candidateId: string, updater: (item: DecryptedVaultItem) => DecryptedVaultItem) => {
+  const updateCandidateItem = (
+    candidateId: string,
+    updater: (item: DecryptedVaultItem) => DecryptedVaultItem
+  ) => {
     setCandidates((prev) =>
       prev.map((c) => (c.candidateId === candidateId ? { ...c, item: updater(c.item) } : c))
     );
   };
 
   const handleSwitchCategory = (candidateId: string, category: VaultCategory) => {
+    triggerHaptic(5);
     setCandidates((prev) =>
       prev.map((c) => (c.candidateId === candidateId ? changeCandidateCategory(c, category) : c))
     );
@@ -116,6 +121,7 @@ export function ImportView({ onImportItems }: ImportViewProps) {
 
   const handleMergeWithNext = (index: number) => {
     if (index >= candidates.length - 1) return;
+    triggerHaptic(8);
     const current = candidates[index]!;
     const next = candidates[index + 1]!;
     const mergedRaw = `${current.rawSnippet}\n${next.rawSnippet}`;
@@ -137,6 +143,7 @@ export function ImportView({ onImportItems }: ImportViewProps) {
   };
 
   const handleRemoveCandidate = (candidateId: string) => {
+    triggerHaptic(6);
     setCandidates((prev) => prev.filter((c) => c.candidateId !== candidateId));
     setSelectedIds((prev) => {
       const copy = new Set(prev);
@@ -146,6 +153,7 @@ export function ImportView({ onImportItems }: ImportViewProps) {
   };
 
   const toggleSelect = (candidateId: string) => {
+    triggerHaptic(5);
     setSelectedIds((prev) => {
       const copy = new Set(prev);
       if (copy.has(candidateId)) copy.delete(candidateId);
@@ -166,7 +174,7 @@ export function ImportView({ onImportItems }: ImportViewProps) {
       await onImportItems(selectedCandidates.map((c) => c.item));
       setCandidates((prev) => prev.filter((c) => !selectedIds.has(c.candidateId)));
       setSelectedIds(new Set());
-      setStatusMessage(`Encrypted & imported ${selectedCandidates.length} item(s) into your vault.`);
+      setStatusMessage(`Encrypted and imported ${selectedCandidates.length} item(s).`);
     } finally {
       setIsImporting(false);
     }
@@ -176,27 +184,30 @@ export function ImportView({ onImportItems }: ImportViewProps) {
     <div className="max-w-4xl mx-auto space-y-6 pb-28 md:pb-10">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[var(--text-primary)]">
-            Smart Local Importer (.txt & Google Keep)
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+            Import notes
           </h1>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            100% client-side parsing. Your raw notes never leave this device before AES-256-GCM encryption.
+            Parsed locally before encryption. Accepts .txt, .md, and Google Keep .json files.
           </p>
         </div>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.96, y: 1 }}
+          transition={SPRING_DETENT}
           onClick={handleLoadSample}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 text-xs font-semibold text-[var(--accent-soft)] hover:text-white transition-colors"
+          className="tactile-key px-3.5 py-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] cursor-pointer"
         >
-          <Sparkles className="w-3.5 h-3.5" />
-          Load Sample Messy .txt Notes
-        </button>
+          Load sample notes
+        </motion.button>
       </div>
 
       {/* Dropzone & Paste Input */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div
+        <motion.div
+          animate={{ scale: isDragging ? 1.015 : 1 }}
+          transition={SPRING_SNAPPY}
           onDragOver={(e) => {
             e.preventDefault();
             setIsDragging(true);
@@ -208,10 +219,10 @@ export function ImportView({ onImportItems }: ImportViewProps) {
             void handleFiles(e.dataTransfer.files);
           }}
           onClick={() => fileInputRef.current?.click()}
-          className={`rounded-2xl border-2 border-dashed p-6 flex flex-col items-center justify-center text-center cursor-pointer transition-all min-h-[180px] ${
+          className={`tactile-card rounded-xl border-2 border-dashed p-6 flex flex-col items-center justify-center text-center cursor-pointer min-h-[188px] transition-colors ${
             isDragging
               ? 'border-[var(--accent-primary)] bg-[var(--accent-tint)]'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--accent-primary)]/60'
+              : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
           }`}
         >
           <input
@@ -225,44 +236,56 @@ export function ImportView({ onImportItems }: ImportViewProps) {
             }}
             className="hidden"
           />
-          <div className="w-12 h-12 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center mb-3">
-            <FileUp className="w-6 h-6 text-[var(--accent-soft)]" />
-          </div>
-          <p className="text-sm font-semibold text-[var(--text-primary)]">
-            Drop .txt, .md, or Google Keep .json files
+          <motion.div
+            animate={{ y: isDragging ? -3 : 0 }}
+            transition={SPRING_SNAPPY}
+            className="tactile-key w-11 h-11 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center mb-3"
+          >
+            <FileUp className="w-5 h-5 text-[var(--accent-soft)]" />
+          </motion.div>
+          <p className="text-sm font-medium text-[var(--text-primary)]">
+            Drop .txt, .md, or Keep .json
           </p>
-          <p className="text-xs text-[var(--text-muted)] mt-1">
-            Or tap to browse files on your phone or computer
-          </p>
-        </div>
+          <p className="text-xs text-[var(--text-muted)] mt-1">Or click to browse files</p>
+        </motion.div>
 
-        <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-4 flex flex-col gap-3">
+        <div className="tactile-card rounded-xl p-4 flex flex-col gap-3">
           <textarea
             rows={5}
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
-            placeholder={'Paste scattered passwords, Keep notes, or PINs here...\n\nExample:\nBDO ATM PIN: 0482\nNetflix: me@gmail.com / MyPass!'}
-            className="w-full flex-1 font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+            placeholder={'Paste notes, PINs, or logins here\n\nBDO ATM PIN: 0482\nNetflix: me@gmail.com / MyPass!'}
+            className="tactile-well w-full flex-1 font-mono-secret rounded-lg p-3 text-xs text-[var(--text-primary)] placeholder:font-sans placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           <div className="flex justify-end">
-            <button
+            <motion.button
               type="button"
               disabled={!rawText.trim()}
+              whileTap={{ scale: 0.96, y: 1 }}
+              transition={SPRING_DETENT}
               onClick={handleParseText}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white disabled:opacity-40"
+              className="tactile-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs cursor-pointer disabled:opacity-40"
             >
               <Upload className="w-3.5 h-3.5" />
-              Parse into Staging Inbox
-            </button>
+              Parse notes
+            </motion.button>
           </div>
         </div>
       </div>
 
-      {statusMessage && (
-        <div className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--accent-primary)]/35 px-4 py-2.5 text-xs text-[var(--accent-soft)]">
-          {statusMessage}
-        </div>
-      )}
+      <AnimatePresence>
+        {statusMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={SPRING_DETENT}
+            className="tactile-card rounded-lg border-[var(--accent-border)] bg-[var(--accent-tint)] px-4 py-2.5 text-xs text-[var(--accent-soft)]"
+          >
+            {statusMessage}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Interactive Staging Inbox */}
       {candidates.length > 0 && (
@@ -270,7 +293,7 @@ export function ImportView({ onImportItems }: ImportViewProps) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Staging Inbox ({candidates.length} parsed)
+                Review ({candidates.length})
               </h2>
               <button
                 type="button"
@@ -281,226 +304,237 @@ export function ImportView({ onImportItems }: ImportViewProps) {
                     setSelectedIds(new Set(candidates.map((c) => c.candidateId)));
                   }
                 }}
-                className="text-xs text-[var(--accent-soft)] hover:underline"
+                className="text-xs text-[var(--accent-soft)] hover:underline cursor-pointer"
               >
-                {selectedIds.size === candidates.length ? 'Deselect all' : 'Select all'}
+                {selectedIds.size === candidates.length ? 'Clear selection' : 'Select all'}
               </button>
             </div>
 
-            <button
+            <motion.button
               type="button"
               disabled={selectedCandidates.length === 0 || isImporting}
+              whileTap={{ scale: 0.96, y: 1 }}
+              transition={SPRING_DETENT}
               onClick={() => void handleImportSelected()}
-              className="px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white shadow-[0_0_20px_rgba(139,92,246,0.35)] disabled:opacity-50"
+              className="tactile-primary px-4 py-2 rounded-lg text-xs cursor-pointer disabled:opacity-45"
             >
               {isImporting
                 ? 'Encrypting…'
-                : `Encrypt & Import ${selectedCandidates.length} Selected Item(s)`}
-            </button>
+                : `Import ${selectedCandidates.length} selected`}
+            </motion.button>
           </div>
 
           <div className="space-y-3">
-            {candidates.map((candidate, index) => {
-              const isSelected = selectedIds.has(candidate.candidateId);
-              const { item } = candidate;
+            <AnimatePresence initial={false}>
+              {candidates.map((candidate, index) => {
+                const isSelected = selectedIds.has(candidate.candidateId);
+                const { item } = candidate;
 
-              return (
-                <div
-                  key={candidate.candidateId}
-                  className={`rounded-2xl border p-4 transition-colors ${
-                    isSelected
-                      ? 'bg-[var(--bg-elevated)] border-[var(--accent-primary)]/45'
-                      : 'bg-[var(--bg-elevated)]/60 border-[var(--border-subtle)] opacity-75'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--border-subtle)]">
-                    <div className="flex items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => toggleSelect(candidate.candidateId)}
-                        aria-label="Toggle item selection"
-                        className="text-[var(--accent-soft)]"
-                      >
-                        {isSelected ? (
-                          <CheckSquare className="w-4 h-4" />
-                        ) : (
-                          <Square className="w-4 h-4 text-[var(--text-muted)]" />
-                        )}
-                      </button>
-                      <CategoryBadge category={item.category} />
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        {candidate.sourceName} • {candidate.confidence} confidence
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {(['login', 'pin', 'card', 'note'] as const).map((cat) => (
-                        <button
-                          key={cat}
+                return (
+                  <motion.div
+                    layout
+                    key={candidate.candidateId}
+                    initial={{ opacity: 0, y: 10, scale: 0.985 }}
+                    animate={{ opacity: isSelected ? 1 : 0.65, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, height: 0, marginBottom: 0, scale: 0.97 }}
+                    transition={SPRING_SNAPPY}
+                    className={`tactile-panel rounded-xl p-4 overflow-hidden ${
+                      isSelected ? 'border-[var(--accent-border)]' : 'border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--border-subtle)]">
+                      <div className="flex items-center gap-2.5">
+                        <motion.button
                           type="button"
-                          onClick={() => handleSwitchCategory(candidate.candidateId, cat)}
-                          className={`px-2 py-1 rounded-lg text-[11px] font-medium capitalize border ${
-                            item.category === cat
-                              ? 'bg-[var(--accent-primary)] text-white border-[var(--accent-primary)]'
-                              : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-white'
-                          }`}
+                          whileTap={{ scale: 0.86 }}
+                          transition={SPRING_DETENT}
+                          onClick={() => toggleSelect(candidate.candidateId)}
+                          aria-label="Toggle item selection"
+                          className="text-[var(--accent-soft)] cursor-pointer"
                         >
-                          {cat}
-                        </button>
-                      ))}
-
-                      {index < candidates.length - 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleMergeWithNext(index)}
-                          title="Merge with next block"
-                          className="p-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-white"
-                        >
-                          <Merge className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveCandidate(candidate.candidateId)}
-                        title="Discard"
-                        className="p-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-red-400"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Side-by-Side Raw Snippet vs Structured Fields */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] p-3">
-                      <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
-                        Original Raw Text
+                          {isSelected ? (
+                            <CheckSquare className="w-4 h-4" />
+                          ) : (
+                            <Square className="w-4 h-4 text-[var(--text-muted)]" />
+                          )}
+                        </motion.button>
+                        <CategoryBadge category={item.category} />
+                        <span className="text-[11px] text-[var(--text-muted)] font-mono-secret">
+                          {candidate.sourceName} · {candidate.confidence}
+                        </span>
                       </div>
-                      <pre className="font-mono-secret text-xs text-[var(--text-secondary)] whitespace-pre-wrap break-words">
-                        {candidate.rawSnippet}
-                      </pre>
+
+                      <div className="flex items-center gap-1">
+                        {(['login', 'pin', 'card', 'note'] as const).map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => handleSwitchCategory(candidate.candidateId, cat)}
+                            className={`px-2 py-1 rounded-md text-[11px] font-medium capitalize border cursor-pointer transition-colors ${
+                              item.category === cat
+                                ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)] border-[var(--accent-border)]'
+                                : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {cat}
+                          </button>
+                        ))}
+
+                        {index < candidates.length - 1 && (
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.9 }}
+                            onClick={() => handleMergeWithNext(index)}
+                            title="Merge with next block"
+                            className="tactile-key p-1.5 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <Merge className="w-3.5 h-3.5" />
+                          </motion.button>
+                        )}
+
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.9 }}
+                          onClick={() => handleRemoveCandidate(candidate.candidateId)}
+                          title="Discard"
+                          className="tactile-key p-1.5 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </motion.button>
+                      </div>
                     </div>
 
-                    <div className="space-y-2.5">
-                      <input
-                        value={item.title}
-                        onChange={(e) =>
-                          updateCandidateItem(candidate.candidateId, (cur) => ({
-                            ...cur,
-                            title: e.target.value,
-                          }))
-                        }
-                        placeholder="Item title"
-                        className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                      />
-
-                      {item.category === 'login' && (
-                        <div className="grid grid-cols-2 gap-2">
-                          <input
-                            value={item.email ?? item.username ?? ''}
-                            onChange={(e) =>
-                              updateCandidateItem(candidate.candidateId, (cur) =>
-                                cur.category === 'login'
-                                  ? { ...cur, email: e.target.value }
-                                  : cur
-                              )
-                            }
-                            placeholder="Email / Username"
-                            className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                          />
-                          <input
-                            value={item.password}
-                            onChange={(e) =>
-                              updateCandidateItem(candidate.candidateId, (cur) =>
-                                cur.category === 'login'
-                                  ? { ...cur, password: e.target.value }
-                                  : cur
-                              )
-                            }
-                            placeholder="Password"
-                            className="font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--accent-soft)] focus:outline-none focus:border-[var(--accent-primary)]"
-                          />
+                    {/* Side-by-Side Raw Snippet vs Structured Fields */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="tactile-well rounded-lg p-3">
+                        <div className="text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
+                          Source text
                         </div>
-                      )}
+                        <pre className="font-mono-secret text-xs text-[var(--text-secondary)] whitespace-pre-wrap break-words">
+                          {candidate.rawSnippet}
+                        </pre>
+                      </div>
 
-                      {item.category === 'pin' && (
-                        <div className="grid grid-cols-2 gap-2">
-                          <input
-                            value={item.pinCode}
-                            onChange={(e) =>
-                              updateCandidateItem(candidate.candidateId, (cur) =>
-                                cur.category === 'pin'
-                                  ? { ...cur, pinCode: e.target.value }
-                                  : cur
-                              )
-                            }
-                            placeholder="PIN code"
-                            className="font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--accent-soft)] focus:outline-none focus:border-[var(--accent-primary)]"
-                          />
-                          <input
-                            value={item.associatedAccount ?? ''}
-                            onChange={(e) =>
-                              updateCandidateItem(candidate.candidateId, (cur) =>
-                                cur.category === 'pin'
-                                  ? { ...cur, associatedAccount: e.target.value }
-                                  : cur
-                              )
-                            }
-                            placeholder="Account / Device"
-                            className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                          />
-                        </div>
-                      )}
-
-                      {item.category === 'card' && (
-                        <div className="grid grid-cols-2 gap-2">
-                          <input
-                            value={item.cardNumber}
-                            onChange={(e) =>
-                              updateCandidateItem(candidate.candidateId, (cur) =>
-                                cur.category === 'card'
-                                  ? { ...cur, cardNumber: e.target.value }
-                                  : cur
-                              )
-                            }
-                            placeholder="Card Number"
-                            className="font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                          />
-                          <input
-                            value={item.cvv}
-                            onChange={(e) =>
-                              updateCandidateItem(candidate.candidateId, (cur) =>
-                                cur.category === 'card'
-                                  ? { ...cur, cvv: e.target.value }
-                                  : cur
-                              )
-                            }
-                            placeholder="CVV"
-                            className="font-mono-secret rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--accent-soft)] focus:outline-none focus:border-[var(--accent-primary)]"
-                          />
-                        </div>
-                      )}
-
-                      {item.category === 'note' && (
-                        <textarea
-                          rows={2}
-                          value={item.content}
+                      <div className="space-y-2.5">
+                        <input
+                          value={item.title}
                           onChange={(e) =>
-                            updateCandidateItem(candidate.candidateId, (cur) =>
-                              cur.category === 'note'
-                                ? { ...cur, content: e.target.value }
-                                : cur
-                            )
+                            updateCandidateItem(candidate.candidateId, (cur) => ({
+                              ...cur,
+                              title: e.target.value,
+                            }))
                           }
-                          className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+                          placeholder="Title"
+                          className="tactile-well w-full rounded-lg px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:outline-none"
                         />
-                      )}
+
+                        {item.category === 'login' && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              value={item.email ?? item.username ?? ''}
+                              onChange={(e) =>
+                                updateCandidateItem(candidate.candidateId, (cur) =>
+                                  cur.category === 'login'
+                                    ? { ...cur, email: e.target.value }
+                                    : cur
+                                )
+                              }
+                              placeholder="Email / Username"
+                              className="tactile-well rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none"
+                            />
+                            <input
+                              value={item.password}
+                              onChange={(e) =>
+                                updateCandidateItem(candidate.candidateId, (cur) =>
+                                  cur.category === 'login'
+                                    ? { ...cur, password: e.target.value }
+                                    : cur
+                                )
+                              }
+                              placeholder="Password"
+                              className="tactile-well font-mono-secret rounded-lg px-3 py-2 text-xs text-[var(--accent-soft)] focus:outline-none"
+                            />
+                          </div>
+                        )}
+
+                        {item.category === 'pin' && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              value={item.pinCode}
+                              onChange={(e) =>
+                                updateCandidateItem(candidate.candidateId, (cur) =>
+                                  cur.category === 'pin'
+                                    ? { ...cur, pinCode: e.target.value }
+                                    : cur
+                                )
+                              }
+                              placeholder="PIN"
+                              className="tactile-well font-mono-secret rounded-lg px-3 py-2 text-xs text-[var(--accent-soft)] focus:outline-none"
+                            />
+                            <input
+                              value={item.associatedAccount ?? ''}
+                              onChange={(e) =>
+                                updateCandidateItem(candidate.candidateId, (cur) =>
+                                  cur.category === 'pin'
+                                    ? { ...cur, associatedAccount: e.target.value }
+                                    : cur
+                                )
+                              }
+                              placeholder="Account / Device"
+                              className="tactile-well rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none"
+                            />
+                          </div>
+                        )}
+
+                        {item.category === 'card' && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              value={item.cardNumber}
+                              onChange={(e) =>
+                                updateCandidateItem(candidate.candidateId, (cur) =>
+                                  cur.category === 'card'
+                                    ? { ...cur, cardNumber: e.target.value }
+                                    : cur
+                                )
+                              }
+                              placeholder="Card number"
+                              className="tactile-well font-mono-secret rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none"
+                            />
+                            <input
+                              value={item.cvv}
+                              onChange={(e) =>
+                                updateCandidateItem(candidate.candidateId, (cur) =>
+                                  cur.category === 'card'
+                                    ? { ...cur, cvv: e.target.value }
+                                    : cur
+                                )
+                              }
+                              placeholder="CVV"
+                              className="tactile-well font-mono-secret rounded-lg px-3 py-2 text-xs text-[var(--accent-soft)] focus:outline-none"
+                            />
+                          </div>
+                        )}
+
+                        {item.category === 'note' && (
+                          <textarea
+                            rows={2}
+                            value={item.content}
+                            onChange={(e) =>
+                              updateCandidateItem(candidate.candidateId, (cur) =>
+                                cur.category === 'note'
+                                  ? { ...cur, content: e.target.value }
+                                  : cur
+                              )
+                            }
+                            className="tactile-well w-full rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none"
+                          />
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </div>
-              );
-            })}
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
           </div>
         </div>
       )}

@@ -10,27 +10,43 @@ export interface CategoryBadgeProps {
 
 const CATEGORY_META: Record<
   BadgeCategory,
-  { label: string; icon: typeof KeyRound; classes: string }
+  { label: string; icon: typeof KeyRound; style: React.CSSProperties }
 > = {
   login: {
     label: 'Login',
     icon: KeyRound,
-    classes: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+    style: {
+      color: 'var(--cat-login)',
+      backgroundColor: 'oklch(0.76 0.075 232 / 0.1)',
+      borderColor: 'oklch(0.76 0.075 232 / 0.24)',
+    },
   },
   pin: {
     label: 'PIN',
     icon: Hash,
-    classes: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30',
+    style: {
+      color: 'var(--cat-pin)',
+      backgroundColor: 'oklch(0.8 0.108 76 / 0.1)',
+      borderColor: 'oklch(0.8 0.108 76 / 0.26)',
+    },
   },
   card: {
     label: 'Card',
     icon: CreditCard,
-    classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    style: {
+      color: 'var(--cat-card)',
+      backgroundColor: 'oklch(0.75 0.105 158 / 0.1)',
+      borderColor: 'oklch(0.75 0.105 158 / 0.24)',
+    },
   },
   note: {
     label: 'Note',
     icon: FileText,
-    classes: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    style: {
+      color: 'var(--cat-note)',
+      backgroundColor: 'oklch(0.77 0.075 46 / 0.1)',
+      borderColor: 'oklch(0.77 0.075 46 / 0.24)',
+    },
   },
 };
 
@@ -41,11 +57,16 @@ export function CategoryBadge({
 }: CategoryBadgeProps) {
   const meta = CATEGORY_META[category];
   const Icon = meta.icon;
-  const padding = size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs';
+  const sizing = showLabel
+    ? size === 'sm'
+      ? 'px-2 py-0.5 text-[11px]'
+      : 'px-2.5 py-1 text-xs'
+    : 'p-1.5';
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border font-medium ${padding} ${meta.classes}`}
+      style={meta.style}
+      className={`inline-flex items-center gap-1.5 rounded-md border font-medium leading-none shrink-0 ${sizing}`}
     >
       <Icon className="w-3.5 h-3.5 shrink-0" />
       {showLabel && <span>{meta.label}</span>}

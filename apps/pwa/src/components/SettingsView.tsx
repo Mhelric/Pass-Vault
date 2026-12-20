@@ -6,12 +6,11 @@ import {
   type DecryptedVaultItem,
 } from '@vault/core';
 import { evaluateSecretStrength, isPlatformBiometricAvailable, randomBytes } from '@vault/crypto';
-import { SecretInput } from '@vault/ui';
+import { SecretInput, SPRING_DETENT, SPRING_SNAPPY, triggerHaptic } from '@vault/ui';
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Download,
   Fingerprint,
   HardDriveUpload,
@@ -22,6 +21,7 @@ import {
   Smartphone,
   Timer,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_BIO_SECRET_STORAGE_KEY } from '../demoSeed.js';
 import { enrollNativeBiometric, isNativeBiometricAvailable } from '../nativeBiometric.js';
@@ -40,8 +40,6 @@ export function SettingsView({
   autoLockSeconds,
   onChangeAutoLock,
   aliasLabel,
-  canInstallApp = false,
-  onInstallApp,
 }: SettingsViewProps) {
   const userId = useVault((s) => s.userId);
   const items = useVault((s) => s.items);
@@ -73,7 +71,6 @@ export function SettingsView({
     void isPlatformBiometricAvailable().then(setBioHardwareSupported);
   }, []);
 
-  // Offline Vault Health Audit (runs strictly in RAM)
   const healthAudit = useMemo(() => {
     const passwordCounts = new Map<string, number>();
     const weakItems: Array<{ item: DecryptedVaultItem; reason: string }> = [];
@@ -104,12 +101,12 @@ export function SettingsView({
     e.preventDefault();
     setPinMsg(null);
     if (!/^\d{6}$/.test(newPin)) {
-      setPinMsg('PIN must be exactly 6 digits');
+      setPinMsg('PIN must be 6 digits.');
       return;
     }
     await enableQuickPin(newPin);
     setNewPin('');
-    setPinMsg('Quick-Unlock PIN updated and wrapped locally.');
+    setPinMsg('Quick PIN updated.');
   };
 
   const handleEnrollBiometrics = async () => {
@@ -120,17 +117,17 @@ export function SettingsView({
       if (Capacitor.isNativePlatform()) {
         await enrollNativeBiometric(userId, secret);
         await enableBiometricUnlock(secret, 'android-biometric-keystore');
-        setPinMsg('Native fingerprint / face unlock enabled on this device.');
+        setPinMsg('Biometric unlock enabled.');
       } else {
         await enableBiometricUnlock(secret, 'local-platform-authenticator');
         sessionStorage.setItem(
           DEMO_BIO_SECRET_STORAGE_KEY,
           btoa(String.fromCharCode(...secret))
         );
-        setPinMsg('Biometric unlock configured for this browser session.');
+        setPinMsg('Biometric unlock enabled for this session.');
       }
     } catch (err) {
-      setPinMsg(err instanceof Error ? err.message : 'Biometric setup cancelled or unavailable.');
+      setPinMsg(err instanceof Error ? err.message : 'Biometric setup cancelled.');
     } finally {
       secret.fill(0);
     }
@@ -151,9 +148,9 @@ export function SettingsView({
       a.download = `pass-vault-backup-${dateStr}.vault`;
       a.click();
       URL.revokeObjectURL(url);
-      setBackupMsg(`Exported ${backup.items.length} encrypted items to .vault backup.`);
+      setBackupMsg(`Exported ${backup.items.length} encrypted items.`);
     } catch (err) {
-      setBackupError(err instanceof Error ? err.message : 'Failed to export backup');
+      setBackupError(err instanceof Error ? err.message : 'Export failed.');
     }
   };
 
@@ -181,37 +178,40 @@ export function SettingsView({
       await unlockWithMasterPassword(userId, restoreMasterPassword);
       setPendingRestoreJson(null);
       setRestoreMasterPassword('');
-      setBackupMsg(`Restored ${result.restoredCount} encrypted item(s) from backup.`);
+      setBackupMsg(`Restored ${result.restoredCount} item(s).`);
     } catch (err) {
-      setBackupError(err instanceof Error ? err.message : 'Backup decryption failed');
+      setBackupError(err instanceof Error ? err.message : 'Backup decryption failed.');
     } finally {
       setIsRestoring(false);
     }
   };
 
+  const issueCount = healthAudit.weakItems.length + (healthAudit.reusedLogins.length > 0 ? 1 : 0);
+
   return (
     <div className="max-w-xl mx-auto space-y-5 pb-24 md:pb-8">
       <div>
-        <h1 className="text-xl font-bold text-[var(--text-primary)]">Security & Settings</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+          Security
+        </h1>
         <p className="text-xs text-[var(--text-muted)] mt-1">
-          {aliasLabel ?? 'Personal Zero-Knowledge Vault'} •{' '}
-          {isSupabaseConfigured ? 'Supabase Cloud Sync Active' : 'Local IndexedDB Mode'}
+          {aliasLabel ?? 'Local vault'} · {isSupabaseConfigured ? 'Cloud sync on' : 'Local only'}
         </p>
       </div>
 
-      {/* Daily Unlock Controls */}
-      <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-5 space-y-4">
+      {/* Unlock Controls */}
+      <div className="tactile-panel rounded-xl p-5 space-y-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
           <KeyRound className="w-4 h-4 text-[var(--accent-soft)]" />
-          <span>6-Digit Quick-Unlock PIN</span>
+          <span>Quick PIN</span>
           <span
-            className={`ml-auto px-2 py-0.5 rounded-full text-[11px] ${
+            className={`ml-auto px-2 py-0.5 rounded-md border text-[11px] font-medium ${
               hasPinConfigured
-                ? 'bg-emerald-500/15 text-emerald-300'
-                : 'bg-amber-500/15 text-amber-300'
+                ? 'bg-[oklch(0.725_0.125_158/0.12)] text-[var(--status-success)] border-[oklch(0.725_0.125_158/0.3)]'
+                : 'bg-[var(--accent-tint)] text-[var(--status-warning)] border-[var(--accent-border)]'
             }`}
           >
-            {hasPinConfigured ? 'Active' : 'Not Set'}
+            {hasPinConfigured ? 'Active' : 'Not set'}
           </span>
         </div>
 
@@ -222,60 +222,72 @@ export function SettingsView({
             maxIndicatorLength={6}
             value={newPin}
             onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-            placeholder="Enter 6-digit PIN"
+            placeholder="6-digit PIN"
             revealLabel="Show PIN"
             hideLabel="Hide PIN"
             containerClassName="flex-1"
             className="!py-2"
           />
-          <button
+          <motion.button
             type="submit"
-            className="px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white"
+            whileTap={{ scale: 0.96, y: 1 }}
+            transition={SPRING_DETENT}
+            className="tactile-primary px-4 py-2 rounded-lg text-xs cursor-pointer shrink-0"
           >
-            {hasPinConfigured ? 'Change PIN' : 'Enable PIN'}
-          </button>
+            {hasPinConfigured ? 'Update' : 'Enable'}
+          </motion.button>
         </form>
 
-        {pinMsg && <p className="text-xs text-emerald-300">{pinMsg}</p>}
+        <AnimatePresence>
+          {pinMsg && (
+            <motion.p
+              initial={{ opacity: 0, y: -3 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="text-xs text-[var(--status-success)]"
+            >
+              {pinMsg}
+            </motion.p>
+          )}
+        </AnimatePresence>
 
         {Capacitor.isNativePlatform() && (
-          <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+          <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
                 <Fingerprint className="w-4 h-4 text-[var(--accent-soft)]" />
-                <span>FaceID / Fingerprint Unlock</span>
+                <span>Biometric unlock</span>
               </div>
               <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                {bioHardwareSupported
-                  ? 'Android BiometricPrompt + Keystore ready'
-                  : 'No fingerprint or face unlock enrolled in Android Settings'}
+                {bioHardwareSupported ? 'Hardware keystore ready' : 'Not enrolled on this device'}
               </p>
             </div>
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.95 }}
               onClick={() => void handleEnrollBiometrics()}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+              className={`tactile-key px-3.5 py-2 rounded-lg text-xs font-medium border cursor-pointer ${
                 hasBiometricsConfigured
-                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                  : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[var(--accent-primary)]'
+                  ? 'bg-[oklch(0.725_0.125_158/0.12)] text-[var(--status-success)] border-[oklch(0.725_0.125_158/0.3)]'
+                  : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)]'
               }`}
             >
               {hasBiometricsConfigured ? 'Enabled' : 'Enable'}
-            </button>
+            </motion.button>
           </div>
         )}
 
-        <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+        <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
             <Timer className="w-4 h-4 text-[var(--accent-soft)]" />
-            <span>Background Auto-Lock</span>
+            <span>Auto-lock</span>
           </div>
           <select
             value={autoLockSeconds}
             onChange={(e) => onChangeAutoLock(Number(e.target.value))}
-            className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+            className="tactile-well rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none cursor-pointer"
           >
-            <option value={0}>Immediate on tab hide</option>
+            <option value={0}>When hidden</option>
             <option value={60}>1 minute</option>
             <option value={120}>2 minutes</option>
             <option value={300}>5 minutes</option>
@@ -283,133 +295,140 @@ export function SettingsView({
         </div>
       </div>
 
-      {/* Offline Security Health */}
-      <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-5 space-y-3">
+      {/* Vault Health Audit */}
+      <div className="tactile-panel rounded-xl p-5 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
             <ShieldCheck className="w-4 h-4 text-[var(--accent-soft)]" />
-            <span>Offline Vault Health</span>
+            <span>Vault health</span>
           </div>
-          <button
+          <motion.button
             type="button"
-            onClick={() => setHealthExpanded((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] hover:bg-white/10 border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] transition-colors"
+            whileTap={{ scale: 0.95 }}
+            onClick={() => {
+              triggerHaptic(5);
+              setHealthExpanded((prev) => !prev);
+            }}
+            className="tactile-key inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <span>{healthExpanded ? 'Hide Details' : 'Scan / Details'}</span>
-            {healthExpanded ? (
-              <ChevronUp className="w-3.5 h-3.5" />
-            ) : (
+            <span>{healthExpanded ? 'Hide' : 'Details'}</span>
+            <motion.span
+              animate={{ rotate: healthExpanded ? 180 : 0 }}
+              transition={SPRING_SNAPPY}
+              className="inline-flex"
+            >
               <ChevronDown className="w-3.5 h-3.5" />
-            )}
-          </button>
+            </motion.span>
+          </motion.button>
         </div>
 
-        {!healthExpanded ? (
-          healthAudit.weakItems.length === 0 && healthAudit.reusedLogins.length === 0 ? (
-            <div className="flex items-center gap-2 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3.5 py-2.5">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>All {items.length} vault items use unique, strong secrets.</span>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3.5 py-2.5">
-              <span className="inline-flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>
-                  {healthAudit.weakItems.length + (healthAudit.reusedLogins.length > 0 ? 1 : 0)}{' '}
-                  security warning(s) found — tap Scan / Details to inspect.
-                </span>
-              </span>
-            </div>
-          )
-        ) : healthAudit.weakItems.length === 0 && healthAudit.reusedLogins.length === 0 ? (
-          <div className="flex items-center gap-2 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3.5 py-2.5">
+        {issueCount === 0 ? (
+          <div className="flex items-center gap-2 text-xs text-[var(--status-success)] bg-[oklch(0.725_0.125_158/0.1)] border border-[oklch(0.725_0.125_158/0.24)] rounded-lg px-3.5 py-2.5">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>All {items.length} vault items use unique, strong secrets.</span>
+            <span>All {items.length} items use unique, strong secrets.</span>
           </div>
         ) : (
-          <div className="space-y-2 text-xs">
-            {healthAudit.reusedLogins.length > 0 && (
-              <div className="flex items-start gap-2 text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3.5 py-2.5">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  {healthAudit.reusedLogins.length} logins share a duplicate password (
-                  {healthAudit.reusedLogins.map((i) => i.title).join(', ')}).
-                </span>
-              </div>
-            )}
-            {healthAudit.weakItems.map(({ item, reason }) => (
-              <div
-                key={item.id}
-                className="flex items-start gap-2 text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3.5 py-2.5"
-              >
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  <strong>{item.title}:</strong> {reason}
-                </span>
-              </div>
-            ))}
+          <div className="flex items-center gap-2 text-xs text-[var(--status-warning)] bg-[var(--accent-tint)] border border-[var(--accent-border)] rounded-lg px-3.5 py-2.5">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{issueCount} issue(s) found across your vault.</span>
           </div>
         )}
+
+        <AnimatePresence initial={false}>
+          {healthExpanded && issueCount > 0 && (
+            <motion.div
+              key="health-details"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={SPRING_SNAPPY}
+              className="overflow-hidden"
+            >
+              <div className="space-y-2 pt-1 text-xs">
+                {healthAudit.reusedLogins.length > 0 && (
+                  <div className="flex items-start gap-2 text-[var(--status-warning)] bg-[var(--bg-inset)] border border-[var(--border-subtle)] rounded-lg px-3.5 py-2.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>
+                      Reused password:{' '}
+                      {healthAudit.reusedLogins.map((i) => i.title).join(', ')}
+                    </span>
+                  </div>
+                )}
+                {healthAudit.weakItems.map(({ item, reason }) => (
+                  <div
+                    key={item.id}
+                    className="flex items-start gap-2 text-[var(--text-secondary)] bg-[var(--bg-inset)] border border-[var(--border-subtle)] rounded-lg px-3.5 py-2.5"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--status-warning)]" />
+                    <span>
+                      <strong className="text-[var(--text-primary)]">{item.title}:</strong> {reason}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
-      {/* Direct APK Download (Web only — hidden inside native APK) */}
+      {/* Direct APK Download (Web only) */}
       {!Capacitor.isNativePlatform() && (
-        <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-5">
+        <div className="tactile-panel rounded-xl p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <Smartphone className="w-4 h-4 text-[var(--accent-soft)] shrink-0" />
               <div>
-                <div className="text-sm font-semibold text-[var(--text-primary)]">
-                  Download Pass-Vault App
-                </div>
+                <div className="text-sm font-semibold text-[var(--text-primary)]">Android app</div>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                  Download the native Android APK for offline access.
+                  Install the native APK for biometric unlock.
                 </p>
               </div>
             </div>
-            <a
+            <motion.a
+              whileTap={{ scale: 0.96, y: 1 }}
+              transition={SPRING_DETENT}
               href="/Pass-Vault.apk"
               download="Pass-Vault.apk"
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white shadow-[0_0_16px_rgba(139,92,246,0.3)] shrink-0"
+              className="tactile-key inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
               Download APK
-            </a>
+            </motion.a>
           </div>
         </div>
       )}
 
-      {/* Encrypted Offline Backup (.vault) */}
-      <div className="rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-sm font-semibold text-[var(--text-primary)]">
-              Encrypted Offline Backup (.vault)
-            </div>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Standalone zero-knowledge backup file decryptable offline with your Master Password.
-            </p>
-          </div>
+      {/* Encrypted Backup */}
+      <div className="tactile-panel rounded-xl p-5 space-y-3">
+        <div>
+          <div className="text-sm font-semibold text-[var(--text-primary)]">Encrypted backup</div>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            Portable .vault archive encrypted with your Master Password.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.96, y: 1 }}
+            transition={SPRING_DETENT}
             onClick={() => void handleExportBackup()}
-            className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white shadow-[0_0_16px_rgba(139,92,246,0.3)]"
+            className="tactile-primary flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            Export .vault Backup
-          </button>
+            Export .vault
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.96, y: 1 }}
+            transition={SPRING_DETENT}
             onClick={() => restoreInputRef.current?.click()}
-            className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[var(--bg-surface)] hover:bg-white/10 border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)]"
+            className="tactile-key flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] cursor-pointer"
           >
             <HardDriveUpload className="w-4 h-4 text-[var(--accent-soft)]" />
-            Restore .vault File
-          </button>
+            Restore file
+          </motion.button>
           <input
             ref={restoreInputRef}
             type="file"
@@ -422,54 +441,71 @@ export function SettingsView({
           />
         </div>
 
-        {pendingRestoreJson && (
-          <form onSubmit={(e) => void handleConfirmRestore(e)} className="flex gap-2 pt-1">
-            <SecretInput
-              compact
-              required
-              value={restoreMasterPassword}
-              onChange={(e) => setRestoreMasterPassword(e.target.value)}
-              placeholder="Backup Master Password"
-              revealLabel="Show backup master password"
-              hideLabel="Hide backup master password"
-              containerClassName="flex-1"
-              className="!rounded-xl !py-2"
-            />
-            <button
-              type="submit"
-              disabled={isRestoring}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white disabled:opacity-50"
+        <AnimatePresence>
+          {pendingRestoreJson && (
+            <motion.form
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={SPRING_SNAPPY}
+              onSubmit={(e) => void handleConfirmRestore(e)}
+              className="flex gap-2 pt-1 overflow-hidden"
             >
-              {isRestoring ? 'Restoring…' : 'Decrypt & Restore'}
-            </button>
-          </form>
-        )}
+              <SecretInput
+                compact
+                required
+                value={restoreMasterPassword}
+                onChange={(e) => setRestoreMasterPassword(e.target.value)}
+                placeholder="Backup Master Password"
+                revealLabel="Show backup master password"
+                hideLabel="Hide backup master password"
+                containerClassName="flex-1"
+                className="!rounded-lg !py-2"
+              />
+              <motion.button
+                type="submit"
+                disabled={isRestoring}
+                whileTap={{ scale: 0.96 }}
+                className="tactile-primary px-3.5 py-2 rounded-lg text-xs cursor-pointer disabled:opacity-50"
+              >
+                {isRestoring ? 'Restoring…' : 'Restore'}
+              </motion.button>
+            </motion.form>
+          )}
+        </AnimatePresence>
 
-        {backupMsg && <p className="text-xs text-emerald-300">{backupMsg}</p>}
+        {backupMsg && <p className="text-xs text-[var(--status-success)]">{backupMsg}</p>}
         {backupError && <p className="text-xs text-[var(--status-danger)]">{backupError}</p>}
       </div>
 
       {/* Session Actions */}
       <div className="grid grid-cols-2 gap-3">
-        <button
+        <motion.button
           type="button"
-          onClick={lockVault}
-          className="flex items-center justify-center gap-2 py-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors"
+          whileTap={{ scale: 0.96, y: 1 }}
+          transition={SPRING_DETENT}
+          onClick={() => {
+            triggerHaptic(8);
+            lockVault();
+          }}
+          className="tactile-key flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
         >
           <Lock className="w-4 h-4 text-[var(--accent-soft)]" />
-          Lock Now
-        </button>
-        <button
+          Lock vault
+        </motion.button>
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.96, y: 1 }}
+          transition={SPRING_DETENT}
           onClick={() => {
             saveUiPreferences({ lastUserId: null, aliasLabel: null, isDemoMode: false });
             void signOut();
           }}
-          className="flex items-center justify-center gap-2 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-sm font-semibold text-red-300 hover:bg-red-500/20 transition-colors"
+          className="tactile-key flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[oklch(0.665_0.175_24/0.1)] border border-[oklch(0.665_0.175_24/0.32)] text-xs font-semibold text-[var(--status-danger)] cursor-pointer"
         >
           <LogOut className="w-4 h-4" />
-          Sign Out
-        </button>
+          Sign out
+        </motion.button>
       </div>
     </div>
   );

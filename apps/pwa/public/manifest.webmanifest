@@ -1,11 +1,11 @@
 {
   "name": "Pass-Vault",
   "short_name": "Pass-Vault",
-  "description": "Zero-knowledge encrypted password, PIN, and recovery vault",
+  "description": "Local-first encrypted password, PIN, card, and recovery vault",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090B",
-  "theme_color": "#8B5CF6",
+  "background_color": "#101215",
+  "theme_color": "#d4a657",
   "orientation": "portrait-primary",
   "icons": [
     {

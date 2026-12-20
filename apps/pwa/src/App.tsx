@@ -5,7 +5,18 @@ import {
   type DecryptedVaultItem,
   type VaultCategory,
 } from '@vault/core';
-import { CategoryBadge, CopyButton, SecretInput, VaultLogo } from '@vault/ui';
+import {
+  CategoryBadge,
+  CopyButton,
+  SecretInput,
+  SPRING_DETENT,
+  SPRING_GENTLE,
+  SPRING_INDICATOR,
+  SPRING_SHEET,
+  SPRING_SNAPPY,
+  triggerHaptic,
+  VaultLogo,
+} from '@vault/ui';
 import {
   Command,
   CreditCard,
@@ -25,6 +36,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   APP_VERSION,
@@ -111,6 +123,7 @@ export function App() {
     if (resizingTarget !== null) return;
     saveUiPreferences({ sidebarCollapsed, sidebarWidth, listWidth });
   }, [sidebarCollapsed, sidebarWidth, listWidth, resizingTarget]);
+
   const [installPrompt, setInstallPrompt] = useState<
     (Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }) | null
   >(null);
@@ -202,6 +215,7 @@ export function App() {
     (nextTab: ActiveTab, nextFilter?: VaultFilter) => {
       const targetFilter = nextFilter ?? (nextTab === 'vault' ? filter : 'all');
       if (nextTab === activeTab && targetFilter === filter) return;
+      triggerHaptic(5);
       navHistoryRef.current = [
         ...navHistoryRef.current.slice(-19),
         { tab: activeTab, filter },
@@ -229,7 +243,7 @@ export function App() {
     const finishBoot = () => {
       if (cancelled) return;
       const elapsed = Date.now() - startedAt;
-      const remaining = Math.max(0, 320 - elapsed);
+      const remaining = Math.max(0, 260 - elapsed);
       timerId = window.setTimeout(() => {
         if (!cancelled) setIsBooting(false);
       }, remaining);
@@ -268,8 +282,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lockState]);
 
-  // Intercept browser/mobile Back button so it steps back in-app or returns to Vault,
-  // and prompts for confirmation before exiting from the Vault root.
+  // Intercept browser/mobile Back button
   const backHandlerRef = useRef<() => void>(() => {});
   backHandlerRef.current = () => {
     if (exitingRef.current) return;
@@ -323,8 +336,10 @@ export function App() {
         void listenerPromise.then((handle) => handle.remove());
       };
     }
-    if (!(window.history.state as { passVaultRoot?: boolean; passVaultGuard?: boolean } | null)?.passVaultRoot &&
-        !(window.history.state as { passVaultGuard?: boolean } | null)?.passVaultGuard) {
+    if (
+      !(window.history.state as { passVaultRoot?: boolean; passVaultGuard?: boolean } | null)?.passVaultRoot &&
+      !(window.history.state as { passVaultGuard?: boolean } | null)?.passVaultGuard
+    ) {
       window.history.replaceState({ passVaultRoot: true }, '');
     }
     const armGuardOnGesture = () => {
@@ -450,7 +465,7 @@ export function App() {
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (masterInput.length < 8) {
-      setAuthError('Master Password should be at least 8 characters.');
+      setAuthError('Master Password must be at least 8 characters.');
       return;
     }
 
@@ -460,23 +475,21 @@ export function App() {
         return;
       }
       if (pinInput && !/^\d{6}$/.test(pinInput)) {
-        setAuthError('Quick-Unlock PIN must be exactly 6 numeric digits (or leave blank).');
+        setAuthError('Quick PIN must be 6 digits (or leave blank).');
         return;
       }
     }
 
     const trimmedAlias = aliasInput.trim();
     if (supabaseClient && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedAlias)) {
-      setAuthError('Enter a valid email address (e.g. yourname+vault@gmail.com) for cloud sync.');
+      setAuthError('Enter a valid email address for cloud sync.');
       return;
     }
 
     setAuthBusy(true);
     setAuthError(null);
     setAuthStepLabel(
-      authMode === 'signin'
-        ? 'Authenticating with Cloud Vault…'
-        : 'Registering Encrypted Cloud Vault…'
+      authMode === 'signin' ? 'Connecting to vault…' : 'Registering vault…'
     );
     try {
       let resolvedUserId: string;
@@ -493,9 +506,7 @@ export function App() {
         resolvedLabel = cloudAuth.email;
 
         setAuthStepLabel(
-          authMode === 'signin'
-            ? 'Deriving Argon2id keys & decrypting vault…'
-            : 'Deriving Argon2id keys & sealing new vault…'
+          authMode === 'signin' ? 'Decrypting vault…' : 'Sealing new vault…'
         );
 
         const existingProfile =
@@ -504,30 +515,26 @@ export function App() {
 
         if (authMode === 'signin') {
           if (!existingProfile) {
-            throw new Error(
-              'No encrypted vault profile found for this account. Please create a vault first.'
-            );
+            throw new Error('No vault found for this account. Create a vault first.');
           }
           await unlockWithMasterPassword(resolvedUserId, masterInput);
         } else {
           if (existingProfile) {
-            throw new Error('An encrypted vault already exists for this email. Please Sign In instead.');
+            throw new Error('A vault already exists for this email. Sign in instead.');
           }
           await initializeNewVault(resolvedUserId, masterInput, 'argon2id');
           await syncNow();
         }
       } else {
         setAuthStepLabel(
-          authMode === 'signin'
-            ? 'Deriving Argon2id keys & decrypting vault…'
-            : 'Deriving Argon2id keys & sealing new vault…'
+          authMode === 'signin' ? 'Decrypting vault…' : 'Sealing new vault…'
         );
 
         if (authMode === 'signin') {
           const profiles = await pwaDb.profiles.toArray();
           const localProfile = profiles[0];
           if (!localProfile) {
-            throw new Error('No local vault found on this device. Switch to Create Encrypted Vault.');
+            throw new Error('No local vault found. Switch to Create vault.');
           }
           resolvedUserId = localProfile.user_id;
           resolvedLabel = trimmedAlias || 'Personal Vault';
@@ -552,7 +559,7 @@ export function App() {
       setConfirmMasterInput('');
       setPinInput('');
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Failed to unlock or create vault');
+      setAuthError(err instanceof Error ? err.message : 'Failed to unlock or create vault.');
     } finally {
       setAuthBusy(false);
       setAuthStepLabel(null);
@@ -605,148 +612,184 @@ export function App() {
     });
   };
 
-  const updateAvailableModal = availableUpdate ? (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
-      onClick={() => {
-        sessionStorage.setItem('pass_vault_dismissed_update', availableUpdate.version);
-        setAvailableUpdate(null);
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="update-vault-title"
-        className="vault-scale-in w-full max-w-sm rounded-2xl bg-[var(--bg-elevated)] border border-[var(--accent-primary)]/45 p-5 space-y-4 shadow-[0_16px_48px_rgba(0,0,0,0.75)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 flex items-center justify-center shrink-0">
-            <Download className="w-5 h-5 text-[var(--accent-soft)]" />
-          </div>
-          <div>
-            <h2 id="update-vault-title" className="text-sm font-bold text-[var(--text-primary)]">
-              Update Available (v{availableUpdate.version})
-            </h2>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              {availableUpdate.notes ?? `A newer version of Pass-Vault is ready (current v${APP_VERSION}).`}
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              sessionStorage.setItem('pass_vault_dismissed_update', availableUpdate.version);
-              setAvailableUpdate(null);
-            }}
-            className="py-2.5 px-3 rounded-xl bg-[var(--bg-surface)] hover:bg-white/10 border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)]"
+  const updateAvailableModal = (
+    <AnimatePresence>
+      {availableUpdate && (
+        <motion.div
+          key="update-modal-bg"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[oklch(0_0_0/0.68)] backdrop-blur-sm px-4"
+          onClick={() => {
+            sessionStorage.setItem('pass_vault_dismissed_update', availableUpdate.version);
+            setAvailableUpdate(null);
+          }}
+        >
+          <motion.div
+            key="update-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="update-vault-title"
+            initial={{ opacity: 0, scale: 0.95, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 6 }}
+            transition={SPRING_DETENT}
+            className="tactile-panel w-full max-w-sm rounded-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
           >
-            Later
-          </button>
-          {Capacitor.isNativePlatform() ? (
-            <a
-              href={availableUpdate.apkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setAvailableUpdate(null)}
-              className="py-2.5 px-3 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white text-center shadow-[0_0_16px_rgba(139,92,246,0.35)]"
-            >
-              Download Update
-            </a>
-          ) : (
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="py-2.5 px-3 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white shadow-[0_0_16px_rgba(139,92,246,0.35)]"
-            >
-              Reload App
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  ) : null;
+            <div className="flex items-center gap-3">
+              <div className="tactile-key w-10 h-10 rounded-lg bg-[var(--accent-tint)] border border-[var(--accent-border)] flex items-center justify-center shrink-0">
+                <Download className="w-5 h-5 text-[var(--accent-soft)]" />
+              </div>
+              <div>
+                <h2 id="update-vault-title" className="text-sm font-semibold text-[var(--text-primary)]">
+                  Update available (v{availableUpdate.version})
+                </h2>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                  {availableUpdate.notes ?? `Current version is v${APP_VERSION}.`}
+                </p>
+              </div>
+            </div>
 
-  const exitConfirmModal = exitConfirmOpen ? (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
-      onClick={() => setExitConfirmOpen(false)}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="exit-vault-title"
-        className="vault-scale-in w-full max-w-sm rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-5 space-y-4 shadow-[0_16px_48px_rgba(0,0,0,0.7)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 flex items-center justify-center shrink-0">
-            <Lock className="w-5 h-5 text-[var(--accent-soft)]" />
-          </div>
-          <div>
-            <h2 id="exit-vault-title" className="text-sm font-bold text-[var(--text-primary)]">
-              Close Pass-Vault?
-            </h2>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              {lockState === 'unlocked'
-                ? 'Your vault will lock and clear decrypted keys from memory.'
-                : 'Are you sure you want to close Pass-Vault?'}
-            </p>
-          </div>
-        </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => {
+                  sessionStorage.setItem('pass_vault_dismissed_update', availableUpdate.version);
+                  setAvailableUpdate(null);
+                }}
+                className="tactile-key py-2 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] cursor-pointer"
+              >
+                Later
+              </motion.button>
+              {Capacitor.isNativePlatform() ? (
+                <motion.a
+                  whileTap={{ scale: 0.96 }}
+                  href={availableUpdate.apkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setAvailableUpdate(null)}
+                  className="tactile-primary py-2 px-3 rounded-lg text-xs text-center cursor-pointer"
+                >
+                  Download
+                </motion.a>
+              ) : (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => window.location.reload()}
+                  className="tactile-primary py-2 px-3 rounded-lg text-xs cursor-pointer"
+                >
+                  Reload
+                </motion.button>
+              )}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
-        <div className="grid grid-cols-2 gap-2.5 pt-1">
-          <button
-            type="button"
-            onClick={() => setExitConfirmOpen(false)}
-            className="py-2.5 px-3 rounded-xl bg-[var(--bg-surface)] hover:bg-white/10 border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)]"
+  const exitConfirmModal = (
+    <AnimatePresence>
+      {exitConfirmOpen && (
+        <motion.div
+          key="exit-modal-bg"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[oklch(0_0_0/0.68)] backdrop-blur-sm px-4"
+          onClick={() => setExitConfirmOpen(false)}
+        >
+          <motion.div
+            key="exit-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="exit-vault-title"
+            initial={{ opacity: 0, scale: 0.95, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 6 }}
+            transition={SPRING_DETENT}
+            className="tactile-panel w-full max-w-sm rounded-xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
           >
-            {lockState === 'unlocked' ? 'Stay in Vault' : 'Stay in App'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              exitingRef.current = true;
-              setExitConfirmOpen(false);
-              if (lockState === 'unlocked') {
-                lockVault();
-              }
-              if (Capacitor.isNativePlatform()) {
-                void CapApp.exitApp();
-                return;
-              }
-              window.close();
-              window.history.go(-2);
-            }}
-            className="py-2.5 px-3 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-xs font-semibold text-red-300"
-          >
-            {lockState === 'unlocked' ? 'Lock & Exit' : 'Close App'}
-          </button>
-        </div>
-      </div>
-    </div>
-  ) : null;
+            <div className="flex items-center gap-3">
+              <div className="tactile-key w-10 h-10 rounded-lg bg-[var(--accent-tint)] border border-[var(--accent-border)] flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5 text-[var(--accent-soft)]" />
+              </div>
+              <div>
+                <h2 id="exit-vault-title" className="text-sm font-semibold text-[var(--text-primary)]">
+                  Close Pass-Vault?
+                </h2>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                  {lockState === 'unlocked'
+                    ? 'Your vault will lock and clear keys from memory.'
+                    : 'Leave Pass-Vault now?'}
+                </p>
+              </div>
+            </div>
 
-  // 0. App Opening Boot Splash Transition
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => setExitConfirmOpen(false)}
+                className="tactile-key py-2 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] cursor-pointer"
+              >
+                Cancel
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => {
+                  exitingRef.current = true;
+                  setExitConfirmOpen(false);
+                  if (lockState === 'unlocked') {
+                    lockVault();
+                  }
+                  if (Capacitor.isNativePlatform()) {
+                    void CapApp.exitApp();
+                    return;
+                  }
+                  window.close();
+                  window.history.go(-2);
+                }}
+                className="tactile-key py-2 px-3 rounded-lg bg-[oklch(0.665_0.175_24/0.14)] border border-[oklch(0.665_0.175_24/0.35)] text-xs font-semibold text-[var(--status-danger)] cursor-pointer"
+              >
+                {lockState === 'unlocked' ? 'Lock & exit' : 'Close'}
+              </motion.button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  // 0. Boot splash
   if (isBooting) {
     return (
-      <div className="min-h-screen bg-[var(--bg-primary)] flex items-center justify-center px-4">
-        <div className="vault-fade-in flex flex-col items-center text-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 flex items-center justify-center vault-shield-pulse">
-            <VaultLogo className="w-9 h-9" />
+      <div className="min-h-dvh bg-[var(--bg-primary)] flex items-center justify-center px-4">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={SPRING_GENTLE}
+          className="flex flex-col items-center text-center gap-4"
+        >
+          <div className="tactile-panel w-14 h-14 rounded-xl flex items-center justify-center">
+            <VaultLogo className="w-8 h-8" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+            <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
               Pass-Vault
             </h1>
-            <p className="text-xs text-[var(--text-muted)]">
-              Initializing zero-knowledge cryptographic engine…
-            </p>
+            <p className="text-xs text-[var(--text-muted)]">Loading local vault…</p>
           </div>
-          <div className="h-1 w-44 rounded-full vault-shimmer-bar" />
-        </div>
+          <div className="h-[3px] w-36 rounded-full vault-shimmer-bar" />
+        </motion.div>
       </div>
     );
   }
@@ -756,162 +799,201 @@ export function App() {
     return (
       <div className="relative min-h-dvh w-full overflow-hidden bg-[var(--bg-primary)] flex items-center justify-center px-4 py-10">
         <VaultBackground activeIndex={bgGifIndex} />
-        <div className="vault-fade-in relative z-10 w-full max-w-md space-y-6">
-          <div className="text-center space-y-2">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 flex items-center justify-center shadow-[0_0_36px_rgba(139,92,246,0.3)] backdrop-blur-sm">
-              <VaultLogo className="w-9 h-9" />
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={SPRING_GENTLE}
+          className="relative z-10 w-full max-w-[380px] space-y-6"
+        >
+          <div className="flex flex-col items-center text-center space-y-2.5">
+            <motion.div
+              whileHover={{ scale: 1.04 }}
+              transition={SPRING_DETENT}
+              className="tactile-panel w-14 h-14 rounded-xl flex items-center justify-center"
+            >
+              <VaultLogo className="w-8 h-8" />
+            </motion.div>
+            <div className="space-y-1">
+              <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+                Pass-Vault
+              </h1>
+              <p className="text-xs text-[var(--text-muted)]">
+                Encrypted storage for passwords, PINs, cards, and notes.
+              </p>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-              Pass-Vault
-            </h1>
-            <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto">
-              Zero-knowledge encrypted vault for passwords, PINs, cards, and recovery notes.
-            </p>
           </div>
 
-          {/* Sign In or Create Encrypted Vault */}
           <form
             onSubmit={(e) => void handleAuthSubmit(e)}
-            className="relative overflow-hidden rounded-2xl bg-[#12121a]/55 backdrop-blur-xl border border-white/15 p-5 shadow-[0_16px_48px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]"
+            className="tactile-panel relative overflow-hidden rounded-xl p-5 bg-[var(--bg-elevated)]/88 backdrop-blur-xl"
           >
-            {authBusy && (
-              <div className="vault-fade-in absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-2xl bg-[var(--bg-elevated)]/90 backdrop-blur-sm px-6 text-center">
-                <div className="w-12 h-12 rounded-2xl bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 flex items-center justify-center vault-shield-pulse">
-                  <VaultLogo className="w-7 h-7" />
-                </div>
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-[var(--text-primary)]">
-                    {authStepLabel ?? 'Securing Vault Session…'}
-                  </p>
-                  <p className="text-[11px] text-[var(--text-muted)]">
-                    Client-side Argon2id + AES-256-GCM
-                  </p>
-                </div>
-                <div className="h-1.5 w-48 rounded-full vault-shimmer-bar" />
-              </div>
-            )}
-
-            <div key={authMode} className="vault-scale-in space-y-3.5">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                {authMode === 'signin' ? 'Sign In to Cloud Vault' : 'Create Encrypted Vault'}
-              </h2>
-
-              {authError && (
-                <p className="vault-fade-in text-xs text-[var(--status-danger)]">{authError}</p>
-              )}
-
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  Email Alias / Vault Label
-                </label>
-                <input
-                  value={aliasInput}
-                  onChange={(e) => setAliasInput(e.target.value)}
-                  placeholder="yourname+vault@gmail.com"
-                  className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                  Master Password (never leaves device) *
-                </label>
-                <SecretInput
-                  required
-                  value={masterInput}
-                  onChange={(e) => setMasterInput(e.target.value)}
-                  placeholder="Minimum 8 characters"
-                  revealLabel="Show master password"
-                  hideLabel="Hide master password"
-                />
-              </div>
-
-              {authMode === 'create' && (
-                <>
-                  <div>
-                    <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                      Confirm Master Password *
-                    </label>
-                    <SecretInput
-                      required
-                      value={confirmMasterInput}
-                      onChange={(e) => setConfirmMasterInput(e.target.value)}
-                      placeholder="Re-enter Master Password"
-                      revealLabel="Show confirm master password"
-                      hideLabel="Hide confirm master password"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-medium text-[var(--text-muted)] mb-1">
-                      6-Digit Quick-Unlock PIN (optional)
-                    </label>
-                    <SecretInput
-                      inputMode="numeric"
-                      maxLength={6}
-                      maxIndicatorLength={6}
-                      value={pinInput}
-                      onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
-                      placeholder="e.g. 048291"
-                      revealLabel="Show Quick-Unlock PIN"
-                      hideLabel="Hide Quick-Unlock PIN"
-                    />
-                  </div>
-                </>
-              )}
-
-              <button
-                type="submit"
-                disabled={authBusy}
-                className="w-full py-3 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-sm font-semibold text-white shadow-[0_0_24px_rgba(139,92,246,0.4)] transition-all disabled:opacity-60"
-              >
-                {authBusy
-                  ? authMode === 'signin'
-                    ? 'Authenticating & Decrypting Vault…'
-                    : 'Creating Encrypted Vault (Argon2id)…'
-                  : authMode === 'signin'
-                    ? 'Sign In'
-                    : 'Create Encrypted Vault'}
-              </button>
-
-              <div className="pt-1 text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode((prev) => (prev === 'signin' ? 'create' : 'signin'));
-                    setAuthError(null);
-                    setConfirmMasterInput('');
-                    setPinInput('');
-                  }}
-                  className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+            <AnimatePresence>
+              {authBusy && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-[var(--bg-elevated)]/94 backdrop-blur-sm px-6 text-center"
                 >
-                  {authMode === 'signin' ? (
-                    <>
-                      New to Pass-Vault?{' '}
-                      <span className="font-semibold text-[var(--accent-soft)] hover:underline">
-                        Create Encrypted Vault
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      Already have a vault?{' '}
-                      <span className="font-semibold text-[var(--accent-soft)] hover:underline">
-                        Sign In
-                      </span>
-                    </>
-                  )}
-                </button>
-              </div>
+                  <div className="tactile-key w-11 h-11 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center">
+                    <VaultLogo className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-medium text-[var(--text-primary)]">
+                      {authStepLabel ?? 'Unlocking…'}
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)] font-mono-secret">
+                      Argon2id · AES-256-GCM
+                    </p>
+                  </div>
+                  <div className="h-[3px] w-40 rounded-full vault-shimmer-bar" />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Segmented Sign In / Create switch */}
+            <div className="tactile-well grid grid-cols-2 gap-1 p-1 rounded-lg mb-4">
+              {(
+                [
+                  { id: 'signin', label: 'Sign in' },
+                  { id: 'create', label: 'Create vault' },
+                ] as const
+              ).map((opt) => {
+                const active = authMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(5);
+                      setAuthMode(opt.id);
+                      setAuthError(null);
+                      setConfirmMasterInput('');
+                      setPinInput('');
+                    }}
+                    className={`relative py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      active
+                        ? 'text-[var(--accent-ink)] font-semibold'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="auth-mode-thumb"
+                        transition={SPRING_INDICATOR}
+                        className="absolute inset-0 rounded-md bg-[var(--accent-primary)]"
+                        style={{ boxShadow: 'var(--shadow-accent-keycap)' }}
+                      />
+                    )}
+                    <span className="relative z-10">{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
+
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={authMode}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={SPRING_DETENT}
+                className="space-y-3.5"
+              >
+                {authError && (
+                  <motion.p
+                    initial={{ opacity: 0, y: -3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="text-xs text-[var(--status-danger)]"
+                  >
+                    {authError}
+                  </motion.p>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                    Email or label
+                  </label>
+                  <input
+                    value={aliasInput}
+                    onChange={(e) => setAliasInput(e.target.value)}
+                    placeholder="name@example.com"
+                    className="tactile-well w-full rounded-lg px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                    Master Password
+                  </label>
+                  <SecretInput
+                    required
+                    value={masterInput}
+                    onChange={(e) => setMasterInput(e.target.value)}
+                    placeholder="At least 8 characters"
+                    revealLabel="Show master password"
+                    hideLabel="Hide master password"
+                  />
+                </div>
+
+                {authMode === 'create' && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                        Confirm Master Password
+                      </label>
+                      <SecretInput
+                        required
+                        value={confirmMasterInput}
+                        onChange={(e) => setConfirmMasterInput(e.target.value)}
+                        placeholder="Re-enter password"
+                        revealLabel="Show confirm master password"
+                        hideLabel="Hide confirm master password"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                        Quick PIN (optional)
+                      </label>
+                      <SecretInput
+                        inputMode="numeric"
+                        maxLength={6}
+                        maxIndicatorLength={6}
+                        value={pinInput}
+                        onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+                        placeholder="6 digits"
+                        revealLabel="Show Quick-Unlock PIN"
+                        hideLabel="Hide Quick-Unlock PIN"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <motion.button
+                  type="submit"
+                  disabled={authBusy}
+                  whileTap={{ scale: 0.975, y: 1 }}
+                  transition={SPRING_DETENT}
+                  className="tactile-primary w-full py-2.5 rounded-lg text-sm cursor-pointer disabled:opacity-55 mt-1"
+                >
+                  {authMode === 'signin' ? 'Sign in' : 'Create vault'}
+                </motion.button>
+              </motion.div>
+            </AnimatePresence>
           </form>
-        </div>
+
+          <p className="text-center text-[11px] text-[var(--text-muted)] font-mono-secret">
+            Keys derived locally · Argon2id + AES-256-GCM
+          </p>
+        </motion.div>
         {updateAvailableModal}
         {exitConfirmModal}
       </div>
     );
   }
 
-  // 2. Lock Screen Overlay (PIN / Biometrics / Master Password)
+  // 2. Lock Screen Overlay
   if (lockState !== 'unlocked') {
     return (
       <>
@@ -927,7 +1009,7 @@ export function App() {
   }
 
   const categoryNav: Array<{ id: VaultFilter; label: string; icon: typeof Shield }> = [
-    { id: 'all', label: 'All Items', icon: Shield },
+    { id: 'all', label: 'All items', icon: Shield },
     { id: 'favorites', label: 'Favorites', icon: Star },
     { id: 'login', label: 'Logins', icon: KeyRound },
     { id: 'pin', label: 'PINs', icon: Hash },
@@ -935,168 +1017,189 @@ export function App() {
     { id: 'note', label: 'Notes', icon: FileText },
   ];
 
-  // 3. Unlocked Mobile-First + Desktop 3-Pane Workspace
+  // 3. Unlocked Workspace
   return (
     <div className="h-dvh overflow-hidden bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col md:flex-row">
-      {/* Desktop Left Sidebar (>= 768px) */}
+      {/* Desktop Left Sidebar */}
       <aside
         style={{ ['--sidebar-w' as string]: `${sidebarCollapsed ? 64 : sidebarWidth}px` }}
-        className={`vault-fade-in hidden md:flex md:w-[var(--sidebar-w)] shrink-0 flex-col justify-between bg-[var(--bg-elevated)] ${
-          sidebarCollapsed ? 'items-center py-4 px-2' : 'p-4'
+        className={`hidden md:flex md:w-[var(--sidebar-w)] shrink-0 flex-col justify-between bg-[var(--bg-elevated)] ${
+          sidebarCollapsed ? 'items-center py-4 px-2' : 'p-3.5'
         } ${resizingTarget === null ? 'transition-[width] duration-200 ease-out' : ''}`}
       >
         {sidebarCollapsed ? (
           <div className="flex flex-col items-center gap-3 w-full">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.92 }}
+              transition={SPRING_DETENT}
               onClick={() => setSidebarCollapsed(false)}
               title="Expand sidebar"
               aria-label="Expand sidebar"
-              className="w-9 h-9 rounded-xl bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 flex items-center justify-center hover:border-[var(--accent-primary)] hover:shadow-[0_0_16px_rgba(139,92,246,0.35)] transition-all"
+              className="tactile-key w-9 h-9 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center cursor-pointer"
             >
               <VaultLogo className="w-5 h-5" />
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.92 }}
+              transition={SPRING_DETENT}
               onClick={() => setPaletteOpen(true)}
-              title="Quick Search (Ctrl/Cmd+K)"
+              title="Search (Ctrl/Cmd+K)"
               aria-label="Quick Search"
-              className="w-9 h-9 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-muted)] hover:text-white hover:border-[var(--accent-primary)] transition-colors"
+              className="tactile-key w-9 h-9 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               <Search className="w-4 h-4" />
-            </button>
+            </motion.button>
           </div>
         ) : (
           <>
-            <div className="space-y-6">
-              <div className="flex items-center justify-between px-2">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between px-1.5">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 flex items-center justify-center shrink-0">
+                  <div className="tactile-card w-8 h-8 rounded-lg flex items-center justify-center shrink-0">
                     <VaultLogo className="w-5 h-5" />
                   </div>
-                  <span className="font-bold tracking-tight text-sm truncate">Pass-Vault</span>
+                  <span className="font-semibold tracking-tight text-sm truncate">Pass-Vault</span>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.88 }}
                     onClick={() => setSidebarCollapsed(true)}
                     title="Collapse sidebar"
                     aria-label="Collapse sidebar"
-                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-white hover:bg-[var(--bg-surface)] transition-colors"
+                    className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer"
                   >
                     <PanelLeftClose className="w-4 h-4" />
-                  </button>
-                  <button
+                  </motion.button>
+                  <motion.button
                     type="button"
-                    onClick={lockVault}
-                    title="Lock Vault"
+                    whileTap={{ scale: 0.88 }}
+                    onClick={() => {
+                      triggerHaptic(8);
+                      lockVault();
+                    }}
+                    title="Lock vault"
                     aria-label="Lock Vault"
-                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-white hover:bg-[var(--bg-surface)] transition-colors"
+                    className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] cursor-pointer"
                   >
                     <Lock className="w-4 h-4" />
-                  </button>
+                  </motion.button>
                 </div>
               </div>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.98, y: 1 }}
+                transition={SPRING_DETENT}
                 onClick={() => setPaletteOpen(true)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs text-[var(--text-muted)] hover:border-[var(--accent-primary)] transition-colors"
+                className="tactile-well w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:border-[var(--border-strong)] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
                   <Search className="w-3.5 h-3.5" />
-                  Quick Search
+                  Search
                 </span>
-                <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--bg-primary)] text-[10px] border border-[var(--border-subtle)]">
+                <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--bg-surface)] text-[10px] font-mono-secret border border-[var(--border-subtle)] text-[var(--text-secondary)]">
                   <Command className="w-2.5 h-2.5" />K
                 </kbd>
-              </button>
+              </motion.button>
 
-          <nav className="space-y-1">
-            <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Vault
+              <nav className="space-y-0.5" aria-label="Vault categories">
+                <div className="px-2.5 pb-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                  Vault
+                </div>
+                {categoryNav.map((nav) => {
+                  const Icon = nav.icon;
+                  const isActive = activeTab === 'vault' && filter === nav.id;
+                  return (
+                    <button
+                      key={nav.id}
+                      type="button"
+                      onClick={() => navigateTab('vault', nav.id)}
+                      className={`relative w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                        isActive
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]/55'
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="sidebar-active-bg"
+                          transition={SPRING_INDICATOR}
+                          className="absolute inset-0 rounded-lg bg-[var(--accent-tint)] border border-[var(--accent-border)]"
+                        />
+                      )}
+                      <Icon
+                        className={`relative z-10 w-4 h-4 shrink-0 ${
+                          isActive ? 'text-[var(--accent-soft)]' : 'text-[var(--text-muted)]'
+                        }`}
+                      />
+                      <span className="relative z-10 truncate">{nav.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <nav className="space-y-0.5" aria-label="Tools">
+                <div className="px-2.5 pb-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                  Tools
+                </div>
+                {(
+                  [
+                    { id: 'generator', label: 'Generator', icon: Wand2 },
+                    { id: 'import', label: 'Import notes', icon: FileUp },
+                    { id: 'settings', label: 'Security', icon: Settings },
+                  ] as const
+                ).map((tool) => {
+                  const Icon = tool.icon;
+                  const isActive = activeTab === tool.id;
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => navigateTab(tool.id)}
+                      className={`relative w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                        isActive
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]/55'
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="sidebar-active-bg"
+                          transition={SPRING_INDICATOR}
+                          className="absolute inset-0 rounded-lg bg-[var(--accent-tint)] border border-[var(--accent-border)]"
+                        />
+                      )}
+                      <Icon
+                        className={`relative z-10 w-4 h-4 shrink-0 ${
+                          isActive ? 'text-[var(--accent-soft)]' : 'text-[var(--text-muted)]'
+                        }`}
+                      />
+                      <span className="relative z-10 truncate">{tool.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
-            {categoryNav.map((nav) => {
-              const Icon = nav.icon;
-              const isActive = activeTab === 'vault' && filter === nav.id;
-              return (
-                <button
-                  key={nav.id}
-                  type="button"
-                  onClick={() => navigateTab('vault', nav.id)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                    isActive
-                      ? 'bg-[var(--accent-tint)] text-white border border-[var(--accent-primary)]/35'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] border border-transparent'
-                  }`}
-                >
-                  <Icon
-                    className={`w-4 h-4 ${
-                      isActive ? 'text-[var(--accent-soft)]' : 'text-[var(--text-muted)]'
-                    }`}
-                  />
-                  <span>{nav.label}</span>
-                </button>
-              );
-            })}
-          </nav>
 
-          <nav className="space-y-1">
-            <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Tools
-            </div>
-            <button
+            <motion.button
               type="button"
-              onClick={() => navigateTab('generator')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                activeTab === 'generator'
-                  ? 'bg-[var(--accent-tint)] text-white border border-[var(--accent-primary)]/35'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] border border-transparent'
-              }`}
+              whileTap={{ scale: 0.965, y: 1 }}
+              transition={SPRING_DETENT}
+              onClick={() => {
+                triggerHaptic(8);
+                setEditingItem(null);
+                setPrefillCategory(filter === 'pin' ? 'pin' : 'login');
+                setPrefillSecret(undefined);
+                setFormOpen(true);
+              }}
+              className="tactile-primary w-full py-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Wand2 className="w-4 h-4 text-[var(--accent-soft)]" />
-              <span>Generator</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTab('import')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                activeTab === 'import'
-                  ? 'bg-[var(--accent-tint)] text-white border border-[var(--accent-primary)]/35'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] border border-transparent'
-              }`}
-            >
-              <FileUp className="w-4 h-4 text-[var(--accent-soft)]" />
-              <span>Import .txt / Keep</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTab('settings')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                activeTab === 'settings'
-                  ? 'bg-[var(--accent-tint)] text-white border border-[var(--accent-primary)]/35'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] border border-transparent'
-              }`}
-            >
-              <Settings className="w-4 h-4 text-[var(--text-muted)]" />
-              <span>Security & Settings</span>
-            </button>
-          </nav>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setEditingItem(null);
-            setPrefillCategory(filter === 'pin' ? 'pin' : 'login');
-            setPrefillSecret(undefined);
-            setFormOpen(true);
-          }}
-          className="w-full py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-xs font-semibold text-white flex items-center justify-center gap-1.5 shadow-[0_0_20px_rgba(139,92,246,0.35)] transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New Vault Item</span>
-        </button>
+              <Plus className="w-4 h-4" />
+              <span>New item</span>
+            </motion.button>
           </>
         )}
       </aside>
@@ -1111,34 +1214,34 @@ export function App() {
           setResizingTarget('sidebar');
         }}
         onDoubleClick={() => setSidebarCollapsed((c) => !c)}
-        title="Drag to resize sidebar (double-click to toggle)"
+        title="Drag to resize (double-click to toggle)"
         className="hidden md:flex items-center justify-center w-1.5 -mx-[2px] z-20 cursor-col-resize group select-none shrink-0"
       >
         <div
-          className={`h-full transition-all duration-150 ${
+          className={`h-full transition-colors duration-150 ${
             resizingTarget === 'sidebar'
-              ? 'w-[2px] bg-[var(--accent-primary)] shadow-[0_0_12px_rgba(139,92,246,0.65)]'
-              : 'w-px bg-[var(--border-subtle)] group-hover:w-[2px] group-hover:bg-[var(--accent-primary)] group-hover:shadow-[0_0_10px_rgba(139,92,246,0.5)]'
+              ? 'w-[2px] bg-[var(--accent-primary)]'
+              : 'w-px bg-[var(--border-subtle)] group-hover:w-[2px] group-hover:bg-[var(--accent-border)]'
           }`}
         />
       </div>
 
       {/* Main Content Area */}
-      <main className="vault-fade-in flex-1 flex flex-col min-w-0 min-h-0">
+      <main className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Mobile Header (< 768px) */}
-        <header className="md:hidden shrink-0 z-30 bg-[var(--bg-primary)]/95 backdrop-blur border-b border-[var(--border-subtle)] px-4 pt-3 pb-2.5 space-y-2.5">
+        <header className="md:hidden shrink-0 z-30 bg-[var(--bg-primary)]/92 backdrop-blur-md border-b border-[var(--border-subtle)] px-4 pt-3 pb-2.5 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 flex items-center justify-center">
+              <div className="tactile-card w-7 h-7 rounded-md flex items-center justify-center">
                 <VaultLogo className="w-4 h-4" />
               </div>
-              <span className="font-bold text-sm tracking-tight">
+              <span className="font-semibold text-sm tracking-tight">
                 {activeTab === 'pins'
-                  ? 'PINs & Passcodes'
+                  ? 'PINs'
                   : activeTab === 'generator'
                     ? 'Generator'
                     : activeTab === 'import'
-                      ? 'Import Notes'
+                      ? 'Import notes'
                       : activeTab === 'settings'
                         ? 'Security'
                         : 'Vault'}
@@ -1146,23 +1249,30 @@ export function App() {
             </div>
 
             <div className="flex items-center gap-1.5">
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.9 }}
                 onClick={() => void syncNow().catch(() => {})}
                 aria-label="Sync Vault"
-                className="p-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-muted)]"
+                className="tactile-key p-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-muted)] cursor-pointer"
               >
-                <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin text-[var(--accent-soft)]' : ''}`} />
-              </button>
-              <button
+                <RefreshCw
+                  className={`w-4 h-4 ${isSyncing ? 'animate-spin text-[var(--accent-soft)]' : ''}`}
+                />
+              </motion.button>
+              <motion.button
                 type="button"
-                onClick={lockVault}
+                whileTap={{ scale: 0.94 }}
+                onClick={() => {
+                  triggerHaptic(8);
+                  lockVault();
+                }}
                 aria-label="Lock Vault"
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)]"
+                className="tactile-key inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5 text-[var(--accent-soft)]" />
                 <span>Lock</span>
-              </button>
+              </motion.button>
             </div>
           </div>
 
@@ -1173,305 +1283,417 @@ export function App() {
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search items or #tags…"
-                  className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] pl-9 pr-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
+                  placeholder="Search items or #tags"
+                  className="tactile-well w-full rounded-lg pl-9 pr-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
                 />
               </div>
 
               {activeTab === 'vault' && (
-                <div className="flex gap-2 overflow-x-auto pb-0.5 no-scrollbar">
-                  {categoryNav.map((pill) => (
-                    <button
-                      key={pill.id}
-                      type="button"
-                      onClick={() => navigateTab('vault', pill.id)}
-                      className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                        filter === pill.id
-                          ? 'bg-[var(--accent-primary)] text-white border-[var(--accent-primary)]'
-                          : 'bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-subtle)]'
-                      }`}
-                    >
-                      {pill.label}
-                    </button>
-                  ))}
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                  {categoryNav.map((tab) => {
+                    const active = filter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => navigateTab('vault', tab.id)}
+                        className={`relative shrink-0 px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer transition-colors ${
+                          active
+                            ? 'text-[var(--accent-ink)] border-[var(--accent-border)]'
+                            : 'bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-subtle)]'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="mobile-filter-thumb"
+                            transition={SPRING_INDICATOR}
+                            className="absolute inset-0 rounded-md bg-[var(--accent-primary)]"
+                          />
+                        )}
+                        <span className="relative z-10">{tab.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </>
           )}
         </header>
 
-        {/* Body Content */}
-        {activeTab === 'generator' ? (
-          <div key="tab-generator" className="vault-fade-in p-4 pb-28 md:p-8 flex-1 overflow-y-auto">
-            <GeneratorView
-              onCopySecret={triggerClipboardCountdown}
-              onUseInNewItem={(secret, category) => {
-                setEditingItem(null);
-                setPrefillCategory(category);
-                setPrefillSecret(secret);
-                setFormOpen(true);
-              }}
-            />
-          </div>
-        ) : activeTab === 'import' ? (
-          <div key="tab-import" className="vault-fade-in p-4 pb-28 md:p-8 flex-1 overflow-y-auto">
-            <ImportView
-              onImportItems={async (importedItems) => {
-                for (const item of importedItems) {
-                  await saveItem(item);
-                }
-                if (importedItems[0]) {
-                  setSelectedId(importedItems[0].id);
-                }
-                setActiveTab('vault');
-                setFilter('all');
-              }}
-            />
-          </div>
-        ) : activeTab === 'settings' ? (
-          <div key="tab-settings" className="vault-fade-in p-4 pb-28 md:p-8 flex-1 overflow-y-auto">
-            <SettingsView
-              autoLockSeconds={prefs.autoLockSeconds}
-              onChangeAutoLock={(sec) => {
-                setPrefs(saveUiPreferences({ autoLockSeconds: sec }));
-              }}
-              aliasLabel={prefs.aliasLabel}
-              isDemoMode={prefs.isDemoMode}
-              canInstallApp={Boolean(installPrompt)}
-              onInstallApp={async () => {
-                if (!installPrompt) return false;
-                await installPrompt.prompt();
-                const choice = await installPrompt.userChoice;
-                if (choice.outcome === 'accepted') {
-                  setInstallPrompt(null);
-                }
-                return choice.outcome === 'accepted';
-              }}
-            />
-          </div>
-        ) : (
-          <div key="tab-vault" className="vault-fade-in flex-1 flex min-h-0">
-            {/* Item List Column (Full-width mobile / resizable desktop) */}
-            <section
-              style={{ ['--list-w' as string]: `${listWidth}px` }}
-              className="w-full md:w-[var(--list-w)] shrink-0 flex flex-col min-h-0"
+        {/* Body Content with smooth spring transitions */}
+        <AnimatePresence mode="wait" initial={false}>
+          {activeTab === 'generator' ? (
+            <motion.div
+              key="tab-generator"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={SPRING_DETENT}
+              className="p-4 pb-28 md:p-8 flex-1 overflow-y-auto"
             >
-              {/* Desktop Search Header */}
-              <div className="hidden md:flex items-center gap-2 p-4 border-b border-[var(--border-subtle)]">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filter items or #tags…"
-                    className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] pl-9 pr-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)]"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void syncNow().catch(() => {})}
-                  title="Sync now"
-                  className="p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-white"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin text-[var(--accent-soft)]' : ''}`} />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-3 md:p-3 pb-28 md:pb-4">
-                <div key={`${activeTab}-${filter}`} className="vault-fade-in space-y-2">
-                  {filteredItems.length === 0 ? (
-                    <div className="text-center py-12 px-4 space-y-2">
-                      <p className="text-sm font-medium text-[var(--text-secondary)]">
-                        No items match your filter
-                      </p>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        Tap + to encrypt and save a new password, PIN, card, or note.
-                      </p>
-                    </div>
-                  ) : (
-                    filteredItems.map((item) => {
-                      const isSelected = selectedItem?.id === item.id;
-                      const primary = getPrimarySecret(item);
-                      return (
-                        <div
-                          key={item.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => {
-                            setSelectedId(item.id);
-                            setMobileSheetOpen(true);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setSelectedId(item.id);
-                              setMobileSheetOpen(true);
-                            }
-                          }}
-                          className={`group rounded-2xl border p-3.5 flex items-center justify-between gap-3 cursor-pointer transition-all ${
-                            isSelected
-                              ? 'bg-[var(--accent-tint)] border-[var(--accent-primary)]/50'
-                              : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] hover:bg-[var(--bg-surface)]'
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex items-center gap-2">
-                              <CategoryBadge category={item.category} showLabel={false} />
-                              <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                                {item.title}
-                              </span>
-                              {item.isFavorite && (
-                                <Star className="w-3.5 h-3.5 text-amber-300 fill-amber-300 shrink-0" />
-                              )}
-                            </div>
-                            <div className="text-xs text-[var(--text-muted)] truncate pl-0.5">
-                              {getItemSubtitle(item)}
-                            </div>
-                          </div>
-
-                          <CopyButton
-                            value={primary.value}
-                            label={primary.label}
-                            onCopied={triggerClipboardCountdown}
-                            compact
-                          />
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </section>
-
-            {/* Desktop List / Detail Resize Handle */}
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize item list"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                setResizingTarget('list');
-              }}
-              onDoubleClick={() => setListWidth(360)}
-              title="Drag to resize list pane (double-click to reset)"
-              className="hidden md:flex items-center justify-center w-1.5 -mx-[2px] z-20 cursor-col-resize group select-none shrink-0"
-            >
-              <div
-                className={`h-full transition-all duration-150 ${
-                  resizingTarget === 'list'
-                    ? 'w-[2px] bg-[var(--accent-primary)] shadow-[0_0_12px_rgba(139,92,246,0.65)]'
-                    : 'w-px bg-[var(--border-subtle)] group-hover:w-[2px] group-hover:bg-[var(--accent-primary)] group-hover:shadow-[0_0_10px_rgba(139,92,246,0.5)]'
-                }`}
+              <GeneratorView
+                onCopySecret={triggerClipboardCountdown}
+                onUseInNewItem={(secret, category) => {
+                  setEditingItem(null);
+                  setPrefillCategory(category);
+                  setPrefillSecret(secret);
+                  setFormOpen(true);
+                }}
               />
-            </div>
+            </motion.div>
+          ) : activeTab === 'import' ? (
+            <motion.div
+              key="tab-import"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={SPRING_DETENT}
+              className="p-4 pb-28 md:p-8 flex-1 overflow-y-auto"
+            >
+              <ImportView
+                onImportItems={async (importedItems) => {
+                  for (const item of importedItems) {
+                    await saveItem(item);
+                  }
+                  if (importedItems[0]) {
+                    setSelectedId(importedItems[0].id);
+                  }
+                  setActiveTab('vault');
+                  setFilter('all');
+                }}
+              />
+            </motion.div>
+          ) : activeTab === 'settings' ? (
+            <motion.div
+              key="tab-settings"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={SPRING_DETENT}
+              className="p-4 pb-28 md:p-8 flex-1 overflow-y-auto"
+            >
+              <SettingsView
+                autoLockSeconds={prefs.autoLockSeconds}
+                onChangeAutoLock={(sec) => {
+                  setPrefs(saveUiPreferences({ autoLockSeconds: sec }));
+                }}
+                aliasLabel={prefs.aliasLabel}
+                isDemoMode={prefs.isDemoMode}
+                canInstallApp={Boolean(installPrompt)}
+                onInstallApp={async () => {
+                  if (!installPrompt) return false;
+                  await installPrompt.prompt();
+                  const choice = await installPrompt.userChoice;
+                  if (choice.outcome === 'accepted') {
+                    setInstallPrompt(null);
+                  }
+                  return choice.outcome === 'accepted';
+                }}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="tab-vault"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              className="flex-1 flex min-h-0"
+            >
+              {/* Item List Column */}
+              <section
+                style={{ ['--list-w' as string]: `${listWidth}px` }}
+                className="w-full md:w-[var(--list-w)] shrink-0 flex flex-col min-h-0"
+              >
+                {/* Desktop Search Header */}
+                <div className="hidden md:flex items-center gap-2 p-3.5 border-b border-[var(--border-subtle)]">
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Filter items or #tags"
+                      className="tactile-well w-full rounded-lg pl-8 pr-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                    />
+                  </div>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.9 }}
+                    onClick={() => void syncNow().catch(() => {})}
+                    title="Sync now"
+                    aria-label="Sync now"
+                    className="tactile-key p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-[var(--accent-soft)]' : ''}`}
+                    />
+                  </motion.button>
+                </div>
 
-            {/* Desktop Right Detail Inspector (>= 768px) */}
-            <section className="hidden md:block flex-1 overflow-y-auto p-6 lg:p-8">
-              {selectedItem ? (
-                <div key={selectedItem.id} className="vault-fade-in max-w-2xl">
-                  <ItemInspector
-                    item={selectedItem}
-                    onCopySecret={triggerClipboardCountdown}
-                    onEdit={(it) => {
-                      setEditingItem(it);
-                      setFormOpen(true);
-                    }}
-                    onToggleFavorite={handleToggleFavorite}
-                    onDelete={handleDelete}
-                    onToggleRecoveryCode={handleToggleRecoveryCode}
-                    onDeletePasswordHistoryEntry={handleDeletePasswordHistoryEntry}
-                    onClearPasswordHistory={handleClearPasswordHistory}
-                    selectedTag={
-                      searchQuery.trim().startsWith('#') ? searchQuery.trim().slice(1) : null
-                    }
-                    onSelectTag={(tag) => {
-                      setActiveTab('vault');
-                      setSearchQuery((prev) =>
-                        prev.trim().toLowerCase() === `#${tag.toLowerCase()}` ? '' : `#${tag}`
-                      );
-                    }}
-                  />
+                <div className="flex-1 overflow-y-auto p-3 pb-28 md:pb-4">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={`${activeTab}-${filter}`}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -3 }}
+                      transition={{ duration: 0.14 }}
+                      className="space-y-1.5"
+                    >
+                      {filteredItems.length === 0 ? (
+                        <div className="text-center py-14 px-4 space-y-1.5">
+                          <p className="text-sm font-medium text-[var(--text-secondary)]">
+                            No items found
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            Add a password, PIN, card, or note to get started.
+                          </p>
+                        </div>
+                      ) : (
+                        filteredItems.map((item, idx) => {
+                          const isSelected = selectedItem?.id === item.id;
+                          const primary = getPrimarySecret(item);
+                          return (
+                            <motion.div
+                              key={item.id}
+                              role="button"
+                              tabIndex={0}
+                              initial={{ opacity: 0, y: 6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{
+                                ...SPRING_SNAPPY,
+                                delay: Math.min(idx * 0.02, 0.16),
+                              }}
+                              whileTap={{ scale: 0.985 }}
+                              onClick={() => {
+                                triggerHaptic(5);
+                                setSelectedId(item.id);
+                                setMobileSheetOpen(true);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setSelectedId(item.id);
+                                  setMobileSheetOpen(true);
+                                }
+                              }}
+                              className={`relative group rounded-lg border p-3 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                                isSelected
+                                  ? 'bg-[var(--bg-surface)] border-[var(--border-strong)]'
+                                  : 'bg-[var(--bg-elevated)] border-transparent hover:bg-[var(--bg-surface)]/65 hover:border-[var(--border-subtle)]'
+                              }`}
+                            >
+                              {isSelected && (
+                                <motion.span
+                                  layoutId="item-selected-rail"
+                                  transition={SPRING_INDICATOR}
+                                  className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-sm bg-[var(--accent-primary)]"
+                                />
+                              )}
+
+                              <div className="min-w-0 flex-1 space-y-1 pl-1">
+                                <div className="flex items-center gap-2">
+                                  <CategoryBadge category={item.category} showLabel={false} />
+                                  <span className="text-sm font-medium text-[var(--text-primary)] truncate">
+                                    {item.title}
+                                  </span>
+                                  {item.isFavorite && (
+                                    <Star className="w-3 h-3 text-[var(--accent-soft)] fill-[var(--accent-soft)] shrink-0" />
+                                  )}
+                                </div>
+                                <div className="text-xs text-[var(--text-muted)] truncate pl-0.5">
+                                  {getItemSubtitle(item)}
+                                </div>
+                              </div>
+
+                              <CopyButton
+                                value={primary.value}
+                                label={primary.label}
+                                onCopied={triggerClipboardCountdown}
+                                compact
+                              />
+                            </motion.div>
+                          );
+                        })
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
                 </div>
-              ) : (
-                <div className="h-full flex items-center justify-center text-sm text-[var(--text-muted)]">
-                  Select an item from the list to inspect or edit
-                </div>
-              )}
-            </section>
-          </div>
-        )}
+              </section>
+
+              {/* Desktop List / Detail Resize Handle */}
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize item list"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  setResizingTarget('list');
+                }}
+                onDoubleClick={() => setListWidth(360)}
+                title="Drag to resize (double-click to reset)"
+                className="hidden md:flex items-center justify-center w-1.5 -mx-[2px] z-20 cursor-col-resize group select-none shrink-0"
+              >
+                <div
+                  className={`h-full transition-colors duration-150 ${
+                    resizingTarget === 'list'
+                      ? 'w-[2px] bg-[var(--accent-primary)]'
+                      : 'w-px bg-[var(--border-subtle)] group-hover:w-[2px] group-hover:bg-[var(--accent-border)]'
+                  }`}
+                />
+              </div>
+
+              {/* Desktop Right Detail Inspector */}
+              <section className="hidden md:block flex-1 overflow-y-auto p-6 lg:p-8">
+                <AnimatePresence mode="wait" initial={false}>
+                  {selectedItem ? (
+                    <motion.div
+                      key={selectedItem.id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -5 }}
+                      transition={SPRING_DETENT}
+                      className="max-w-2xl"
+                    >
+                      <ItemInspector
+                        item={selectedItem}
+                        onCopySecret={triggerClipboardCountdown}
+                        onEdit={(it) => {
+                          setEditingItem(it);
+                          setFormOpen(true);
+                        }}
+                        onToggleFavorite={handleToggleFavorite}
+                        onDelete={handleDelete}
+                        onToggleRecoveryCode={handleToggleRecoveryCode}
+                        onDeletePasswordHistoryEntry={handleDeletePasswordHistoryEntry}
+                        onClearPasswordHistory={handleClearPasswordHistory}
+                        selectedTag={
+                          searchQuery.trim().startsWith('#') ? searchQuery.trim().slice(1) : null
+                        }
+                        onSelectTag={(tag) => {
+                          setActiveTab('vault');
+                          setSearchQuery((prev) =>
+                            prev.trim().toLowerCase() === `#${tag.toLowerCase()}` ? '' : `#${tag}`
+                          );
+                        }}
+                      />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="empty-inspector"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="h-full flex items-center justify-center text-sm text-[var(--text-muted)]"
+                    >
+                      Select an item to view details
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </section>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
 
-      {/* Mobile Slide-Up Bottom Sheet Inspector (< 768px) */}
-      {mobileSheetOpen && selectedItem && (activeTab === 'vault' || activeTab === 'pins') && (
-        <div
-          className="md:hidden fixed inset-0 z-40 flex items-end bg-black/70 backdrop-blur-xs transition-opacity"
-          onClick={() => setMobileSheetOpen(false)}
-        >
-          <div
-            className="vault-slide-up w-full max-h-[88vh] overflow-y-auto rounded-t-3xl bg-[var(--bg-elevated)] border-t border-[var(--border-subtle)] p-5 pb-8"
-            onClick={(e) => e.stopPropagation()}
+      {/* Mobile Drag-to-Dismiss Bottom Sheet Inspector */}
+      <AnimatePresence>
+        {mobileSheetOpen && selectedItem && (activeTab === 'vault' || activeTab === 'pins') && (
+          <motion.div
+            key="mobile-sheet-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="md:hidden fixed inset-0 z-40 flex items-end bg-[oklch(0_0_0/0.68)] backdrop-blur-xs"
+            onClick={() => setMobileSheetOpen(false)}
           >
-            <div className="w-10 h-1 rounded-full bg-[var(--border-subtle)] mx-auto mb-4" />
-            <div className="flex justify-end mb-1">
-              <button
-                type="button"
-                onClick={() => setMobileSheetOpen(false)}
-                className="p-1.5 rounded-lg text-[var(--text-muted)]"
-                aria-label="Close inspector"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <ItemInspector
-              item={selectedItem}
-              onCopySecret={triggerClipboardCountdown}
-              onEdit={(it) => {
-                setMobileSheetOpen(false);
-                setEditingItem(it);
-                setFormOpen(true);
+            <motion.div
+              key="mobile-sheet-panel"
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={SPRING_SHEET}
+              drag="y"
+              dragConstraints={{ top: 0, bottom: 0 }}
+              dragElastic={{ top: 0, bottom: 0.55 }}
+              onDragEnd={(_, info) => {
+                if (info.offset.y > 110 || info.velocity.y > 520) {
+                  setMobileSheetOpen(false);
+                }
               }}
-              onToggleFavorite={handleToggleFavorite}
-              onDelete={handleDelete}
-              onToggleRecoveryCode={handleToggleRecoveryCode}
-              onDeletePasswordHistoryEntry={handleDeletePasswordHistoryEntry}
-              onClearPasswordHistory={handleClearPasswordHistory}
-              selectedTag={
-                searchQuery.trim().startsWith('#') ? searchQuery.trim().slice(1) : null
-              }
-              onSelectTag={(tag) => {
-                setMobileSheetOpen(false);
-                setActiveTab('vault');
-                setSearchQuery((prev) =>
-                  prev.trim().toLowerCase() === `#${tag.toLowerCase()}` ? '' : `#${tag}`
-                );
-              }}
-            />
-          </div>
-        </div>
-      )}
+              onClick={(e) => e.stopPropagation()}
+              className="tactile-panel w-full max-h-[88vh] overflow-y-auto rounded-t-2xl p-5 pb-8"
+            >
+              <div className="w-10 h-1 rounded-full bg-[var(--border-strong)] mx-auto mb-3 cursor-grab active:cursor-grabbing" />
+              <div className="flex justify-end mb-1">
+                <button
+                  type="button"
+                  onClick={() => setMobileSheetOpen(false)}
+                  className="p-1.5 rounded-md text-[var(--text-muted)] cursor-pointer"
+                  aria-label="Close inspector"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <ItemInspector
+                item={selectedItem}
+                onCopySecret={triggerClipboardCountdown}
+                onEdit={(it) => {
+                  setMobileSheetOpen(false);
+                  setEditingItem(it);
+                  setFormOpen(true);
+                }}
+                onToggleFavorite={handleToggleFavorite}
+                onDelete={handleDelete}
+                onToggleRecoveryCode={handleToggleRecoveryCode}
+                onDeletePasswordHistoryEntry={handleDeletePasswordHistoryEntry}
+                onClearPasswordHistory={handleClearPasswordHistory}
+                selectedTag={
+                  searchQuery.trim().startsWith('#') ? searchQuery.trim().slice(1) : null
+                }
+                onSelectTag={(tag) => {
+                  setMobileSheetOpen(false);
+                  setActiveTab('vault');
+                  setSearchQuery((prev) =>
+                    prev.trim().toLowerCase() === `#${tag.toLowerCase()}` ? '' : `#${tag}`
+                  );
+                }}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Mobile Floating Action Button (+) */}
-      {(activeTab === 'vault' || activeTab === 'pins') && (
-        <button
-          type="button"
-          onClick={() => {
-            setEditingItem(null);
-            setPrefillCategory(activeTab === 'pins' || filter === 'pin' ? 'pin' : 'login');
-            setPrefillSecret(undefined);
-            setFormOpen(true);
-          }}
-          aria-label="Add new vault item"
-          className="md:hidden fixed right-5 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 w-14 h-14 rounded-2xl bg-[var(--accent-primary)] text-white flex items-center justify-center shadow-[0_6px_28px_rgba(139,92,246,0.5)] active:scale-95 transition-transform"
-        >
-          <Plus className="w-6 h-6" />
-        </button>
-      )}
+      {/* Mobile Floating Action Button */}
+      <AnimatePresence>
+        {(activeTab === 'vault' || activeTab === 'pins') && (
+          <motion.button
+            key="mobile-fab"
+            type="button"
+            initial={{ scale: 0.7, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.7, opacity: 0 }}
+            whileTap={{ scale: 0.9, y: 2 }}
+            transition={SPRING_DETENT}
+            onClick={() => {
+              triggerHaptic(8);
+              setEditingItem(null);
+              setPrefillCategory(activeTab === 'pins' || filter === 'pin' ? 'pin' : 'login');
+              setPrefillSecret(undefined);
+              setFormOpen(true);
+            }}
+            aria-label="Add new vault item"
+            className="tactile-primary md:hidden fixed right-5 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 w-13 h-13 rounded-xl flex items-center justify-center cursor-pointer"
+          >
+            <Plus className="w-6 h-6" />
+          </motion.button>
+        )}
+      </AnimatePresence>
 
-      {/* Mobile Fixed Glassmorphism Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#121217]/75 backdrop-blur-xl border-t border-white/10 shadow-[0_-10px_35px_rgba(0,0,0,0.5)] grid grid-cols-5 gap-1 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--bg-elevated)]/92 backdrop-blur-xl border-t border-[var(--border-subtle)] grid grid-cols-5 gap-1 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       >
         {[
           { id: 'vault' as const, label: 'Vault', icon: Shield },
@@ -1487,60 +1709,87 @@ export function App() {
               key={tab.id}
               type="button"
               onClick={() => navigateTab(tab.id)}
-              className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-2xl text-[11px] font-medium transition-all duration-200 ${
-                active
-                  ? 'bg-[var(--accent-tint)] text-[var(--accent-soft)] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+              className={`relative flex flex-col items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                active ? 'text-[var(--accent-soft)]' : 'text-[var(--text-muted)]'
               }`}
             >
-              <Icon className={`w-5 h-5 transition-transform duration-200 ${active ? 'scale-105' : ''}`} />
-              <span>{tab.label}</span>
+              {active && (
+                <motion.span
+                  layoutId="mobile-nav-active"
+                  transition={SPRING_INDICATOR}
+                  className="absolute inset-0 rounded-lg bg-[var(--accent-tint)] border border-[var(--accent-border)]"
+                />
+              )}
+              <Icon className="relative z-10 w-4 h-4" />
+              <span className="relative z-10">{tab.label}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* 30-Second Clipboard Auto-Clear Countdown Toast */}
-      {clipboardTimer && (
-        <div className="vault-slide-up fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-full bg-[var(--bg-elevated)]/90 backdrop-blur-xl border border-[var(--accent-primary)]/50 shadow-[0_8px_32px_rgba(0,0,0,0.65)] text-xs whitespace-nowrap">
-          <span className="text-[var(--text-primary)] font-medium">
-            {clipboardTimer.label} copied
-          </span>
-          <span className="font-mono-secret text-[var(--accent-soft)]">
-            clears in {clipboardTimer.secondsLeft}s
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              void navigator.clipboard.writeText('').catch(() => {});
-              setClipboardTimer(null);
-            }}
-            className="text-[var(--text-muted)] hover:text-white underline"
+      {/* 30-Second Clipboard Auto-Clear Toast with live draining progress bar */}
+      <AnimatePresence>
+        {clipboardTimer && (
+          <motion.div
+            key="clipboard-toast"
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={SPRING_DETENT}
+            className="tactile-panel fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 z-50 overflow-hidden rounded-lg border-[var(--accent-border)] text-xs whitespace-nowrap"
           >
-            Clear now
-          </button>
-        </div>
-      )}
+            <div className="flex items-center gap-3 px-4 py-2.5">
+              <span className="text-[var(--text-primary)] font-medium">
+                {clipboardTimer.label} copied
+              </span>
+              <span className="font-mono-secret text-[var(--accent-soft)]">
+                {clipboardTimer.secondsLeft}s
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText('').catch(() => {});
+                  setClipboardTimer(null);
+                }}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] underline cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+            <div className="h-[2px] w-full bg-[var(--bg-inset)]">
+              <motion.div
+                initial={false}
+                animate={{ scaleX: clipboardTimer.secondsLeft / 30 }}
+                transition={{ duration: 0.95, ease: 'linear' }}
+                style={{ transformOrigin: '0% 50%' }}
+                className="h-full w-full bg-[var(--accent-primary)]"
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Create / Edit Modal */}
-      {formOpen && (
-        <ItemFormModal
-          initialItem={editingItem}
-          defaultCategory={prefillCategory}
-          prefillSecret={prefillSecret}
-          onSave={async (next) => {
-            await saveItem(next);
-            setSelectedId(next.id);
-          }}
-          onClose={() => {
-            setFormOpen(false);
-            setEditingItem(null);
-            setPrefillSecret(undefined);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {formOpen && (
+          <ItemFormModal
+            initialItem={editingItem}
+            defaultCategory={prefillCategory}
+            prefillSecret={prefillSecret}
+            onSave={async (next) => {
+              await saveItem(next);
+              setSelectedId(next.id);
+            }}
+            onClose={() => {
+              setFormOpen(false);
+              setEditingItem(null);
+              setPrefillSecret(undefined);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
-      {/* Desktop Spotlight Command Palette */}
+      {/* Command Palette */}
       <CommandPalette
         open={paletteOpen}
         items={items}
@@ -1549,7 +1798,6 @@ export function App() {
         onCopySecret={triggerClipboardCountdown}
       />
 
-      {/* Update & Exit Confirmation Modals */}
       {updateAvailableModal}
       {exitConfirmModal}
     </div>

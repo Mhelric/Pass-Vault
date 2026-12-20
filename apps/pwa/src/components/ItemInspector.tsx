@@ -1,6 +1,13 @@
 import type { DecryptedVaultItem, PinType } from '@vault/core';
-import { CategoryBadge, CopyButton, SecretDisplay } from '@vault/ui';
+import {
+  CategoryBadge,
+  CopyButton,
+  SecretDisplay,
+  SPRING_DETENT,
+  triggerHaptic,
+} from '@vault/ui';
 import { CheckSquare, ExternalLink, Pencil, Square, Star, Trash2 } from 'lucide-react';
+import { motion } from 'motion/react';
 
 export interface ItemInspectorProps {
   item: DecryptedVaultItem;
@@ -36,11 +43,9 @@ function DetailField({
   onCopy?: (label: string) => void;
 }) {
   return (
-    <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-4 py-3 flex items-center justify-between gap-3">
+    <div className="tactile-card rounded-lg px-4 py-3 flex items-center justify-between gap-3">
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] uppercase tracking-wider font-medium text-[var(--text-muted)] mb-1">
-          {label}
-        </div>
+        <div className="text-[11px] font-medium text-[var(--text-muted)] mb-1">{label}</div>
         {secret ? (
           <SecretDisplay value={value} />
         ) : (
@@ -65,71 +70,93 @@ export function ItemInspector({
   onSelectTag,
 }: ItemInspectorProps) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-1.5">
+      <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <CategoryBadge category={item.category} />
             {item.tags.map((tag) => {
               const active = selectedTag?.toLowerCase() === tag.toLowerCase();
               return onSelectTag ? (
-                <button
+                <motion.button
                   key={tag}
                   type="button"
+                  whileTap={{ scale: 0.94 }}
+                  transition={SPRING_DETENT}
                   onClick={() => onSelectTag(tag)}
-                  className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-medium border cursor-pointer ${
                     active
-                      ? 'bg-[var(--accent-primary)] text-white border-[var(--accent-primary)]'
-                      : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-white'
+                      ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)] border-[var(--accent-border)]'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   #{tag}
-                </button>
+                </motion.button>
               ) : (
                 <span
                   key={tag}
-                  className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)]"
+                  className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)]"
                 >
                   #{tag}
                 </span>
               );
             })}
           </div>
-          <h2 className="text-xl font-bold text-[var(--text-primary)] break-words">
+          <h2 className="text-xl font-semibold tracking-tight text-[var(--text-primary)] break-words">
             {item.title}
           </h2>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
+          <motion.button
             type="button"
-            onClick={() => void onToggleFavorite(item)}
+            whileTap={{ scale: 0.88 }}
+            transition={SPRING_DETENT}
+            onClick={() => {
+              triggerHaptic(8);
+              void onToggleFavorite(item);
+            }}
             aria-label={item.isFavorite ? 'Remove favorite' : 'Favorite item'}
-            className={`p-2 rounded-xl border transition-colors ${
+            className={`tactile-key p-2 rounded-lg border cursor-pointer ${
               item.isFavorite
-                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                ? 'bg-[var(--accent-tint)] border-[var(--accent-border)] text-[var(--accent-soft)]'
                 : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <Star className={`w-4 h-4 ${item.isFavorite ? 'fill-amber-300' : ''}`} />
-          </button>
-          <button
+            <motion.span
+              key={item.isFavorite ? 'fav' : 'unfav'}
+              initial={item.isFavorite ? { scale: 0.65, rotate: -20 } : { scale: 0.85 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 20 }}
+              className="inline-flex"
+            >
+              <Star className={`w-4 h-4 ${item.isFavorite ? 'fill-[var(--accent-soft)]' : ''}`} />
+            </motion.span>
+          </motion.button>
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.9, y: 1 }}
+            transition={SPRING_DETENT}
             onClick={() => onEdit(item)}
             aria-label="Edit item"
-            className="p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition-colors"
+            className="tactile-key p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <Pencil className="w-4 h-4" />
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
-            onClick={() => void onDelete(item)}
+            whileTap={{ scale: 0.9, y: 1 }}
+            transition={SPRING_DETENT}
+            onClick={() => {
+              triggerHaptic(10);
+              void onDelete(item);
+            }}
             aria-label="Delete item"
-            className="p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--status-danger)] hover:border-red-500/40 transition-colors"
+            className="tactile-key p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--status-danger)] hover:border-[oklch(0.665_0.175_24/0.4)] cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
-          </button>
+          </motion.button>
         </div>
       </div>
 
@@ -150,17 +177,15 @@ export function ItemInspector({
               onCopy={onCopySecret}
             />
             {item.urls.length > 0 && (
-              <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-4 py-3 space-y-1.5">
-                <div className="text-[11px] uppercase tracking-wider font-medium text-[var(--text-muted)]">
-                  Websites
-                </div>
+              <div className="tactile-card rounded-lg px-4 py-3 space-y-1.5">
+                <div className="text-[11px] font-medium text-[var(--text-muted)]">Websites</div>
                 {item.urls.map((url) => (
                   <a
                     key={url}
                     href={url.startsWith('http') ? url : `https://${url}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-1.5 text-sm text-[var(--accent-soft)] hover:underline break-all"
+                    className="inline-flex items-center gap-1.5 text-sm text-[var(--accent-soft)] hover:underline break-all"
                   >
                     <span>{url}</span>
                     <ExternalLink className="w-3.5 h-3.5 shrink-0" />
@@ -212,11 +237,9 @@ export function ItemInspector({
         {item.category === 'note' && (
           <>
             {item.accountId && <DetailField label="ID" value={item.accountId} onCopy={onCopySecret} />}
-            <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-4 py-3">
+            <div className="tactile-card rounded-lg px-4 py-3">
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] uppercase tracking-wider font-medium text-[var(--text-muted)]">
-                  Encrypted Note
-                </span>
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">Note</span>
                 <CopyButton value={item.content} label="Note" onCopied={onCopySecret} compact />
               </div>
               <p className="text-sm text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed">
@@ -225,28 +248,41 @@ export function ItemInspector({
             </div>
 
             {item.recoveryCodes && item.recoveryCodes.length > 0 && (
-              <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-4 py-3 space-y-2">
-                <div className="text-[11px] uppercase tracking-wider font-medium text-[var(--text-muted)]">
-                  One-Time Recovery Codes
+              <div className="tactile-card rounded-lg px-4 py-3 space-y-2.5">
+                <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                  Recovery codes
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {item.recoveryCodes.map((entry, idx) => (
                     <div
                       key={`${entry.code}-${idx}`}
-                      className="flex items-center justify-between rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2"
+                      className="tactile-well flex items-center justify-between rounded-lg px-3 py-2"
                     >
-                      <button
+                      <motion.button
                         type="button"
-                        onClick={() => void onToggleRecoveryCode?.(item, idx)}
-                        className="inline-flex items-center gap-2 text-left min-w-0"
+                        whileTap={{ scale: 0.96 }}
+                        transition={SPRING_DETENT}
+                        onClick={() => {
+                          triggerHaptic(6);
+                          void onToggleRecoveryCode?.(item, idx);
+                        }}
+                        className="inline-flex items-center gap-2 text-left min-w-0 cursor-pointer"
                       >
-                        {entry.used ? (
-                          <CheckSquare className="w-4 h-4 text-[var(--accent-soft)] shrink-0" />
-                        ) : (
-                          <Square className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
-                        )}
+                        <motion.span
+                          key={entry.used ? 'used' : 'open'}
+                          initial={{ scale: 0.78 }}
+                          animate={{ scale: 1 }}
+                          transition={SPRING_DETENT}
+                          className="inline-flex shrink-0"
+                        >
+                          {entry.used ? (
+                            <CheckSquare className="w-4 h-4 text-[var(--accent-soft)]" />
+                          ) : (
+                            <Square className="w-4 h-4 text-[var(--text-muted)]" />
+                          )}
+                        </motion.span>
                         <span
-                          className={`font-mono-secret text-xs ${
+                          className={`font-mono-secret text-xs transition-colors ${
                             entry.used
                               ? 'line-through text-[var(--text-muted)]'
                               : 'text-[var(--text-primary)]'
@@ -254,8 +290,13 @@ export function ItemInspector({
                         >
                           {entry.code}
                         </span>
-                      </button>
-                      <CopyButton value={entry.code} label="Recovery Code" onCopied={onCopySecret} compact />
+                      </motion.button>
+                      <CopyButton
+                        value={entry.code}
+                        label="Recovery Code"
+                        onCopied={onCopySecret}
+                        compact
+                      />
                     </div>
                   ))}
                 </div>
@@ -265,48 +306,50 @@ export function ItemInspector({
         )}
 
         {item.category !== 'note' && item.notes && (
-          <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-4 py-3">
-            <div className="text-[11px] uppercase tracking-wider font-medium text-[var(--text-muted)] mb-1">
-              Notes
-            </div>
+          <div className="tactile-card rounded-lg px-4 py-3">
+            <div className="text-[11px] font-medium text-[var(--text-muted)] mb-1">Notes</div>
             <p className="text-sm text-[var(--text-secondary)] whitespace-pre-wrap">{item.notes}</p>
           </div>
         )}
 
         {item.category === 'login' && item.passwordHistory.length > 0 && (
-          <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-4 py-3 space-y-2.5">
+          <div className="tactile-card rounded-lg px-4 py-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-[11px] uppercase tracking-wider font-medium text-[var(--text-muted)]">
-                Password History ({item.passwordHistory.length})
+              <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                Password history ({item.passwordHistory.length})
               </div>
               {onClearPasswordHistory && (
                 <button
                   type="button"
                   onClick={() => void onClearPasswordHistory(item)}
-                  className="text-[11px] font-medium text-red-300/80 hover:text-red-300 transition-colors"
+                  className="text-[11px] font-medium text-[var(--status-danger)]/85 hover:text-[var(--status-danger)] cursor-pointer"
                 >
-                  Clear History
+                  Clear all
                 </button>
               )}
             </div>
             {item.passwordHistory.map((hist, idx) => (
               <div
                 key={`${hist.changedAt}-${idx}`}
-                className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]"
+                className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)] pt-1 border-t border-[var(--border-subtle)]/60 first:border-t-0"
               >
                 <SecretDisplay value={hist.password} />
                 <div className="flex items-center gap-2 shrink-0">
-                  <span>{new Date(hist.changedAt).toLocaleDateString()}</span>
+                  <span className="font-mono-secret text-[11px]">
+                    {new Date(hist.changedAt).toLocaleDateString()}
+                  </span>
                   {onDeletePasswordHistoryEntry && (
-                    <button
+                    <motion.button
                       type="button"
+                      whileTap={{ scale: 0.88 }}
+                      transition={SPRING_DETENT}
                       onClick={() => void onDeletePasswordHistoryEntry(item, idx)}
                       aria-label="Delete password history entry"
                       title="Delete entry"
-                      className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--status-danger)] hover:bg-red-500/10 transition-colors"
+                      className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--status-danger)] hover:bg-[oklch(0.665_0.175_24/0.12)] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    </motion.button>
                   )}
                 </div>
               </div>
@@ -315,8 +358,8 @@ export function ItemInspector({
         )}
       </div>
 
-      <div className="pt-2 text-[11px] text-[var(--text-muted)]">
-        Last updated {new Date(item.updatedAt).toLocaleString()} • Encrypted with AES-256-GCM
+      <div className="pt-1 text-[11px] text-[var(--text-muted)] font-mono-secret">
+        Updated {new Date(item.updatedAt).toLocaleString()} · AES-256-GCM
       </div>
     </div>
   );
